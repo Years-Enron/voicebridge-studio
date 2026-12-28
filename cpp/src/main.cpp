@@ -373,6 +373,7 @@ int main(int argc, char** argv) {
     std::optional<float> formant_override;
     std::optional<float> dry_wet_override;
     std::optional<float> gain_override;
+    std::optional<float> denoise_override;
     std::optional<std::string> input_dev_override;
     std::optional<std::string> output_dev_override;
 
@@ -415,6 +416,8 @@ int main(int argc, char** argv) {
             dry_wet_override = std::strtof(argv[++i], nullptr);
         } else if (arg == "--gain" && i + 1 < argc) {
             gain_override = std::strtof(argv[++i], nullptr);
+        } else if (arg == "--denoise" && i + 1 < argc) {
+            denoise_override = std::strtof(argv[++i], nullptr);
         } else if (arg == "--input-device" && i + 1 < argc) {
             input_dev_override = argv[++i];
         } else if (arg == "--output-device" && i + 1 < argc) {
@@ -485,6 +488,9 @@ int main(int argc, char** argv) {
     }
     if (gain_override.has_value()) {
         cfg.tuning.output_gain_db = std::clamp(*gain_override, -24.0f, 18.0f);
+    }
+    if (denoise_override.has_value()) {
+        cfg.tuning.denoise_strength = std::clamp(*denoise_override, 0.0f, 1.0f);
     }
     if (input_dev_override.has_value()) {
         cfg.routing.input_device_match = *input_dev_override;
@@ -616,6 +622,12 @@ int main(int argc, char** argv) {
                     float v = 0.0f;
                     if (iss >> v) {
                         live_tuning.output_gain_db = std::clamp(v, -24.0f, 18.0f);
+                        processor.UpdateTuning(live_tuning);
+                    }
+                } else if (cmd == "SET_DENOISE") {
+                    float v = 0.70f;
+                    if (iss >> v) {
+                        live_tuning.denoise_strength = std::clamp(v, 0.0f, 1.0f);
                         processor.UpdateTuning(live_tuning);
                     }
                 } else if (cmd == "SET_BYPASS") {

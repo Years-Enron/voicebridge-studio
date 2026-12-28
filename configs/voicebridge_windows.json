@@ -18,6 +18,7 @@
     "f0_max_hz": 1100.0,
     "index_blend_rate": 0.45,
     "protect_voiceless": 0.33,
+    "denoise_strength": 0.7,
     "dry_wet_mix": 1.0,
     "output_gain_db": 0.0,
     "limiter_ceiling": 0.96
@@ -36,7 +37,7 @@
     "expected_gpu_sm": "auto_dml_cuda"
   },
   "routing": {
-    "input_device_match": "NVIDIA Broadcast",
+    "input_device_match": "default",
     "output_device_match": "CABLE Input"
   }
 }

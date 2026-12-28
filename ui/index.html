@@ -190,6 +190,10 @@
             <div class="fader-head"><label for="gainSlider" data-i18n="lbl_gain">输出增益 Output Gain（带软限幅防削波）</label><span class="fader-val" id="gainVal">0.0 dB</span></div>
             <input type="range" id="gainSlider" min="-12" max="12" step="0.5" value="0.0" oninput="onTuneChange()" />
           </div>
+          <div style="grid-column:1 / -1;">
+            <div class="fader-head"><label for="denoiseSlider" data-i18n="lbl_denoise">内置实时 AI 降噪 Noise Suppression（消除风扇/键盘/底噪，无需 NVIDIA Broadcast）</label><span class="fader-val" id="denoiseVal">70%</span></div>
+            <input type="range" id="denoiseSlider" min="0" max="1" step="0.05" value="0.7" oninput="onTuneChange()" />
+          </div>
         </div>
       </div>
     </section>
@@ -267,9 +271,12 @@
       <div class="page-header">
         <div class="page-title">
           <h2 data-i18n="routing_title">声卡路由、自定义试听与性能压测</h2>
-          <p data-i18n="routing_sub">Mac 直连 CoreAudio / BlackHole 2ch · Windows 串联 NVIDIA Broadcast 降噪麦 + VB-Cable</p>
+          <p data-i18n="routing_sub">内置实时降噪免装 NVIDIA Broadcast · 推流给游戏/微信/Discord/OBS 一键安装并绑定虚拟麦即可</p>
         </div>
-        <button type="button" class="btn-sec" data-i18n="btn_hw_check" onclick="runPreflightCheck(true)">环境硬件自检</button>
+        <div class="btn-row">
+          <button type="button" class="btn-primary" id="installVmicBtn" data-i18n="btn_install_vmic" onclick="setupVirtualMic()">一键安装虚拟麦</button>
+          <button type="button" class="btn-sec" data-i18n="btn_hw_check" onclick="runPreflightCheck(true)">环境硬件自检</button>
+        </div>
       </div>
 
       <div class="grid-2">
@@ -278,9 +285,9 @@
             <span data-i18n="routing_card_title">音频路由与推理引擎</span>
             <button class="btn-sec" data-i18n="btn_refresh_dev" onclick="refreshDevices()">刷新声卡</button>
           </div>
-          <label class="fld" for="inputDevice" data-i18n="lbl_in_dev">输入麦克风（Windows 推荐 NVIDIA Broadcast）</label>
+          <label class="fld" for="inputDevice" data-i18n="lbl_in_dev">输入麦克风（直选本机麦克风，已内置实时降噪）</label>
           <select id="inputDevice"></select>
-          <label class="fld" for="outputDevice" data-i18n="lbl_out_dev">输出设备（戴耳机选扬声器；推给游戏/OBS 选虚拟麦）</label>
+          <label class="fld" for="outputDevice" data-i18n="lbl_out_dev">输出设备（戴耳机选扬声器；推给游戏/微信/OBS 选虚拟麦）</label>
           <select id="outputDevice"></select>
 
           <label class="fld" data-i18n="lbl_engine">底层推理引擎</label>

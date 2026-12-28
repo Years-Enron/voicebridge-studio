@@ -18,6 +18,7 @@
     "f0_max_hz": 1100.0,
     "index_blend_rate": 0.45,
     "protect_voiceless": 0.33,
+    "denoise_strength": 0.7,
     "dry_wet_mix": 1.0,
     "output_gain_db": 0.0,
     "limiter_ceiling": 0.96

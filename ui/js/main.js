@@ -1,6 +1,6 @@
 import { applyI18nToDom, getLang, getRoleText, setLanguage, t } from './i18n.js';
 import { listenEvent, pickPathFor, safeInvoke, showLiveError } from './ipc.js';
-import { collapsePreflightPanel, renderPreflight, runPreflightCheck, togglePreflightPanel } from './preflight.js';
+import { collapsePreflightPanel, renderPreflight, runPreflightCheck, setupVirtualMic, togglePreflightPanel } from './preflight.js';
 import {
   refreshDevices,
   runBenchmark,
@@ -86,6 +86,7 @@ Object.assign(window, {
   renderPreflight,
   togglePreflightPanel,
   collapsePreflightPanel,
+  setupVirtualMic,
   setLanguage,
   getLang,
 });
@@ -127,6 +128,8 @@ async function bootstrap() {
     document.getElementById('formantSlider').value = savedFormant;
     document.getElementById('dryWetSlider').value = st.config.tuning.dry_wet_mix ?? 1.0;
     document.getElementById('gainSlider').value = st.config.tuning.output_gain_db ?? 0.0;
+    const dnsEl = document.getElementById('denoiseSlider');
+    if (dnsEl) dnsEl.value = st.config.tuning.denoise_strength ?? 0.7;
     const matched = VOICE_ROLES.find(
       r => Math.abs(r.pitch - savedPitch) < 0.05 && Math.abs(r.formant - savedFormant) < 0.05
     );

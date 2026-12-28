@@ -234,6 +234,61 @@ void TestDecimatorAndStreamingProcessor() {
     std::cout << "[PASS] Decimator48To16 + StreamingVoiceProcessor\n";
 }
 
+void TestSpectralNoiseSuppressor() {
+    // 1. Strength 0.0f must be exact unity passthrough
+    avb::SpectralNoiseSuppressor off_dns(0.0f);
+    std::vector<float> orig(512);
+    for (size_t i = 0; i < orig.size(); ++i) {
+        orig[i] = 0.25f * std::sin(2.0f * kPi * 440.0f * static_cast<float>(i) / 48000.0f);
+    }
+    std::vector<float> copy = orig;
+    off_dns.ProcessInPlace(copy.data(), copy.size());
+    for (size_t i = 0; i < orig.size(); ++i) {
+        AVB_CHECK(copy[i] == orig[i]);
+    }
+
+    // 2. Stationary room/fan noise must be attenuated by >= 10 dB while vocal sine survives cleanly
+    avb::SpectralNoiseSuppressor dns(0.85f);
+    uint32_t rng = 0x12345678u;
+    const auto next_noise = [&]() -> float {
+        rng = rng * 1664525u + 1013904223u;
+        return ((static_cast<float>(rng >> 8) / 8388608.0f) - 1.0f) * 0.04f;
+    };
+
+    std::vector<float> noise_blk(480);
+    float raw_db = -120.0f;
+    float clean_db = -120.0f;
+    for (int f = 0; f < 30; ++f) {
+        for (float& s : noise_blk) {
+            s = next_noise();
+        }
+        raw_db = avb::ComputeRmsDbfs(noise_blk.data(), noise_blk.size());
+        dns.ProcessInPlace(noise_blk.data(), noise_blk.size());
+        clean_db = avb::ComputeRmsDbfs(noise_blk.data(), noise_blk.size());
+    }
+    const float drop_db = raw_db - clean_db;
+    AVB_CHECK(drop_db >= 10.0f);
+
+    // Feed a clear 440 Hz vocal tone + noise and verify speech survives
+    std::vector<float> speech_blk(480);
+    float speech_db = -120.0f;
+    for (int f = 0; f < 10; ++f) {
+        for (size_t i = 0; i < speech_blk.size(); ++i) {
+            const float phase = 2.0f * kPi * 440.0f * static_cast<float>(f * 480 + i) / 48000.0f;
+            speech_blk[i] = 0.25f * std::sin(phase) + next_noise();
+        }
+        dns.ProcessInPlace(speech_blk.data(), speech_blk.size());
+        for (float v : speech_blk) {
+            AVB_CHECK(std::isfinite(v));
+        }
+        speech_db = avb::ComputeRmsDbfs(speech_blk.data(), speech_blk.size());
+    }
+    AVB_CHECK(speech_db > clean_db + 12.0f);
+
+    dns.Reset();
+    std::cout << "[PASS] SpectralNoiseSuppressor (noise_drop=" << drop_db << " dB, speech_db=" << speech_db << ")\n";
+}
+
 } // namespace
 
 int main() {
@@ -243,6 +298,7 @@ int main() {
     TestAnimePitchMapper();
     TestSolaCrossfader();
     TestDecimatorAndStreamingProcessor();
+    TestSpectralNoiseSuppressor();
     std::cout << "ALL_CPP_TESTS_PASSED\n";
     return 0;
 }

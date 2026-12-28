@@ -39,7 +39,7 @@
 
 1. **进程隔离的硬实时架构（借鉴 NVIDIA Broadcast / Maxine Audio SDK）**
    - WebView UI ↔ Rust 编排层 ↔ 独立 C++20 `avb_host --ipc` 侧车，**零本地 HTTP 端口、零运行期 Python 依赖**。
-   - 锁定 48 kHz / 10 ms 帧与无锁 SPSC 环形缓冲、80 Hz Butterworth 高通防喷麦、滞回 VAD 门控与 SOLA 相位拼接。
+   - 锁定 48 kHz / 10 ms 帧与无锁 SPSC 环形缓冲、80 Hz Butterworth 高通防喷麦、**内置 48 kHz 实时频谱降噪（无需 NVIDIA Broadcast）**、滞回 VAD 门控与 SOLA 相位拼接。
    - **内置中 / 英 / 俄三语界面**：左侧边栏 `中文 | EN | RU` 实时切换并持久化保存，通过 Chrome CDP 三语排版零溢出门禁（`I18N-01`）。
 2. **全厂商常见 GPU 硬件加速（NVIDIA + AMD + Intel + Qualcomm + Apple Silicon 开箱即用）**
    - **Windows 通用 GPU（免装 CUDA/ROCm）**：安装包内置官方 `ONNX Runtime DirectML 1.20.1` + `DirectML.dll 1.15.2`，通过 DXGI 自动跳过软件渲染器并在双显卡笔记本上自动优选独显，开箱加速全部 **NVIDIA（GTX 16xx / RTX 20/30/40/50）**、**AMD Radeon（RX 5000/6000/7000/9000 与 Ryzen 核显）**、**Intel（Arc A/B 独显、Core Ultra Arc 核显、Iris Xe / UHD）** 与 **Qualcomm Adreno（Windows ARM64）**；
@@ -103,7 +103,7 @@
 powershell -ExecutionPolicy Bypass -File scripts\build_app_windows.ps1
 # 如需同步配置 Python 训练环境，附加 -WithPython（自动识别 NVIDIA / AMD / Intel GPU，也可用 -GpuVendor 手动指定）
 ```
-默认绑定 `configs/voicebridge_windows.json`（Path A 串联：`麦克风 -> NVIDIA Broadcast -> VoiceBridge Studio -> VB-Cable CABLE Input`）。
+默认已内置 48 kHz 实时降噪（AMD / Intel / NVIDIA 全系免装 NVIDIA Broadcast）；在软件内点「一键安装虚拟麦」安装免费微软签名 VB-Cable 后，在游戏 / 微信 / Discord / OBS 中选 VB-Cable 为麦克风即可。
 
 ### Linux（`.AppImage` / `.deb`，PipeWire 实时捕获预留）
 ```bash

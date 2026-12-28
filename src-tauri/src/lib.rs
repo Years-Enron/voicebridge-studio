@@ -86,6 +86,7 @@ pub fn run() {
             training::get_job_status,
             preflight::run_preflight_check,
             preflight::open_os_audio_settings,
+            preflight::setup_virtual_mic,
             system::pick_path,
         ])
         .build(tauri::generate_context!())

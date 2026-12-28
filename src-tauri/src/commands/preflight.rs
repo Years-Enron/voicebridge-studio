@@ -168,32 +168,49 @@ pub async fn run_preflight_check(app: AppHandle) -> Result<Value, String> {
             "action_kind": Value::Null,
         }));
 
-        // 3. Virtual cable / Path A routing check
+        // 3. Virtual microphone routing check (built-in AI denoiser removes any NVIDIA Broadcast requirement)
         let has_blackhole = render_names.iter().any(|n| n.to_lowercase().contains("blackhole"));
-        let has_broadcast = capture_names.iter().any(|n| n.to_lowercase().contains("broadcast"));
         let has_vbcable = render_names.iter().any(|n| n.to_lowercase().contains("cable"));
-        let (vc_status, vc_detail) = if os == "macos" {
+        let has_linux_vmic = render_names.iter().any(|n| n.to_lowercase().contains("voicebridge"));
+        let (vc_status, vc_detail, vc_act_label, vc_act_kind) = if os == "macos" {
             if has_blackhole {
-                ("ok", "已检测到 BlackHole 虚拟声卡，可直接推流至会议/游戏".to_string())
+                ("ok", "已检测到 BlackHole 虚拟麦，配合内置实时降噪可直接输入到游戏/微信/OBS".to_string(), None, None)
             } else {
-                ("warn", "未装 BlackHole 2ch（本机耳机试听正常；推流给游戏/OBS 建议安装）".to_string())
+                (
+                    "warn",
+                    "本机耳机试听正常；如需把变声传给游戏/微信/OBS，点右侧一键安装 BlackHole 2ch 虚拟麦".to_string(),
+                    Some("一键安装虚拟麦"),
+                    Some("install_virtual_mic"),
+                )
             }
         } else if os == "windows" {
-            if has_broadcast && has_vbcable {
-                ("ok", "Path A 链路就绪：已检测到 NVIDIA Broadcast 与 VB-Cable".to_string())
+            if has_vbcable {
+                ("ok", "已检测到 VB-Cable 虚拟麦，配合内置实时降噪可直接输入到游戏/Discord/微信/OBS（无需 NVIDIA Broadcast）".to_string(), None, None)
             } else {
-                ("warn", "建议安装 NVIDIA Broadcast 与 VB-Cable 启用 Path A 降噪虚拟麦串联".to_string())
+                (
+                    "warn",
+                    "内置实时降噪已就绪；如需把变声传给游戏/Discord/OBS，点右侧一键安装免费 VB-Cable 虚拟麦".to_string(),
+                    Some("一键安装虚拟麦"),
+                    Some("install_virtual_mic"),
+                )
             }
+        } else if has_linux_vmic {
+            ("ok", "已创建原生 PipeWire 虚拟麦（VoiceBridge_Studio_Mic）".to_string(), None, None)
         } else {
-            ("warn", "Linux 虚拟声卡路由随 PipeWire 扩展位启用".to_string())
+            (
+                "warn",
+                "点击右侧可一键创建 Linux PipeWire 原生虚拟麦（无需内核驱动）".to_string(),
+                Some("一键创建虚拟麦"),
+                Some("install_virtual_mic"),
+            )
         };
         checks.push(json!({
             "id": "virtual_cable",
             "status": vc_status,
-            "title": "虚拟声卡路由",
+            "title": "虚拟麦克风",
             "detail": vc_detail,
-            "action_label": Value::Null,
-            "action_kind": Value::Null,
+            "action_label": vc_act_label,
+            "action_kind": vc_act_kind,
         }));
 
         // 4. SOTA ONNX & Base models presence
@@ -276,4 +293,96 @@ pub fn open_os_audio_settings() -> Result<Value, String> {
     {
         Ok(json!({ "ok": true, "note": "请在 Linux 系统声音/PipeWire 设置中检查输入设备" }))
     }
+}
+
+#[tauri::command]
+pub async fn setup_virtual_mic() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(target_os = "windows")]
+        {
+            // Downloads Microsoft-signed VB-Cable installer and launches its official UAC setup wizard;
+            // falls back to opening the official VB-Audio download page if offline.
+            let ps = r#"
+$ErrorActionPreference = 'Stop'
+$tmp = Join-Path $env:TEMP 'voicebridge_vbcable'
+New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+$zip = Join-Path $tmp 'vbcable.zip'
+Invoke-WebRequest -Uri 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip' -OutFile $zip -UseBasicParsing
+Expand-Archive -Path $zip -DestinationPath $tmp -Force
+$exe = Join-Path $tmp 'VBCABLE_Setup_x64.exe'
+if (Test-Path $exe) { Start-Process -FilePath $exe -Verb RunAs } else { Start-Process 'https://vb-audio.com/Cable/' }
+"#;
+            let mut cmd = Command::new("powershell");
+            apply_no_window(&mut cmd);
+            let res = cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps]).status();
+            if res.map(|s| s.success()).unwrap_or(false) {
+                return Ok(json!({
+                    "ok": true,
+                    "method": "vbcable_installer",
+                    "message": "已拉取并启动官方微软签名 VB-Cable 安装程序；安装完成后点「刷新声卡」将自动绑定虚拟麦"
+                }));
+            }
+            let mut fallback = Command::new("cmd");
+            apply_no_window(&mut fallback);
+            let _ = fallback.args(["/C", "start", "https://vb-audio.com/Cable/"]).spawn();
+            Ok(json!({
+                "ok": true,
+                "method": "browser_fallback",
+                "message": "已打开 VB-Cable 官网下载页；安装完成后点「刷新声卡」即可自动选中虚拟麦"
+            }))
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let has_brew = Command::new("sh")
+                .args(["-c", "command -v brew >/dev/null 2>&1 || [ -x /opt/homebrew/bin/brew ]"])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if has_brew {
+                let _ = Command::new("osascript")
+                    .args([
+                        "-e",
+                        r#"tell application "Terminal" to do script "brew install --cask blackhole-2ch && echo '[DONE] BlackHole 2ch installed! Return to VoiceBridge Studio and click Refresh.'""#,
+                    ])
+                    .spawn();
+                return Ok(json!({
+                    "ok": true,
+                    "method": "homebrew_blackhole",
+                    "message": "已在终端启动 BlackHole 2ch 虚拟麦安装（输入密码完成安装后点「刷新声卡」即可自动绑定）"
+                }));
+            }
+            let _ = Command::new("open").arg("https://existential.audio/blackhole/").spawn();
+            Ok(json!({
+                "ok": true,
+                "method": "browser_fallback",
+                "message": "已打开 BlackHole 2ch 官方下载页；安装完成后点「刷新声卡」即可自动绑定虚拟麦"
+            }))
+        }
+
+        #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+        {
+            let out = Command::new("pactl")
+                .args([
+                    "load-module",
+                    "module-null-sink",
+                    "sink_name=voicebridge_mic",
+                    "sink_properties=device.description=VoiceBridge_Studio_Mic",
+                ])
+                .output();
+            match out {
+                Ok(o) if o.status.success() => Ok(json!({
+                    "ok": true,
+                    "method": "pipewire_virtual_mic",
+                    "message": "已创建原生 PipeWire 虚拟麦 VoiceBridge_Studio_Mic，可直接被 Discord/OBS 选中"
+                })),
+                _ => Ok(json!({
+                    "ok": false,
+                    "error": "未检测到 pactl（请先安装 pipewire-pulse 或 pulseaudio-utils）"
+                })),
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

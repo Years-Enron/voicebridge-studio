@@ -48,6 +48,7 @@ private:
     SolaCrossfader sola_;
     Decimator48To16 decimator_;
     HighPassFilter80Hz hpf_;
+    SpectralNoiseSuppressor denoiser_;
 
     std::vector<float> filtered_hop_48k_;
     std::vector<float> window_48k_;

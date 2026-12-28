@@ -300,6 +300,180 @@ void HighPassFilter80Hz::Reset() noexcept {
     z2_ = 0.0f;
 }
 
+namespace {
+
+void Radix2Fft512(float* re, float* im, const float* cos_tbl, const float* sin_tbl, bool inverse) noexcept {
+    constexpr size_t N = 512;
+    // Bit-reversal permutation
+    size_t j = 0;
+    for (size_t i = 1; i < N; ++i) {
+        size_t bit = N >> 1;
+        while (j & bit) {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if (i < j) {
+            std::swap(re[i], re[j]);
+            std::swap(im[i], im[j]);
+        }
+    }
+    for (size_t len = 2; len <= N; len <<= 1) {
+        const size_t half = len >> 1;
+        const size_t stride = N / len;
+        for (size_t i = 0; i < N; i += len) {
+            for (size_t k = 0; k < half; ++k) {
+                const size_t tw = k * stride;
+                const float wr = cos_tbl[tw];
+                const float wi = inverse ? sin_tbl[tw] : -sin_tbl[tw];
+                const float xr = re[i + k + half];
+                const float xi = im[i + k + half];
+                const float tr = wr * xr - wi * xi;
+                const float ti = wr * xi + wi * xr;
+                re[i + k + half] = re[i + k] - tr;
+                im[i + k + half] = im[i + k] - ti;
+                re[i + k] += tr;
+                im[i + k] += ti;
+            }
+        }
+    }
+    if (inverse) {
+        constexpr float inv_n = 1.0f / static_cast<float>(N);
+        for (size_t i = 0; i < N; ++i) {
+            re[i] *= inv_n;
+            im[i] *= inv_n;
+        }
+    }
+}
+
+} // namespace
+
+SpectralNoiseSuppressor::SpectralNoiseSuppressor(float strength)
+    : strength_(std::clamp(strength, 0.0f, 1.0f)),
+      window_(kFftSize, 0.0f),
+      in_ring_(kFftSize, 0.0f),
+      out_overlap_(kHopSize, 0.0f),
+      out_ready_(kHopSize, 0.0f),
+      fft_re_(kFftSize, 0.0f),
+      fft_im_(kFftSize, 0.0f),
+      smooth_psd_(kNumBins, 1e-6f),
+      noise_psd_(kNumBins, 1e-6f),
+      prev_gain_(kNumBins, 1.0f),
+      prev_post_snr_(kNumBins, 1.0f),
+      twiddle_cos_(kFftSize / 2, 0.0f),
+      twiddle_sin_(kFftSize / 2, 0.0f) {
+    // Periodic sqrt-Hann window satisfies exact COLA (analysis * synthesis = Hann, sum of 50% overlaps = 1.0)
+    for (size_t i = 0; i < kFftSize; ++i) {
+        const float hann = 0.5f * (1.0f - std::cos(2.0f * kPi * static_cast<float>(i) / static_cast<float>(kFftSize)));
+        window_[i] = std::sqrt(std::max(hann, 0.0f));
+    }
+    for (size_t k = 0; k < kFftSize / 2; ++k) {
+        const float ang = 2.0f * kPi * static_cast<float>(k) / static_cast<float>(kFftSize);
+        twiddle_cos_[k] = std::cos(ang);
+        twiddle_sin_[k] = std::sin(ang);
+    }
+}
+
+void SpectralNoiseSuppressor::SetStrength(float strength) noexcept {
+    strength_ = std::clamp(strength, 0.0f, 1.0f);
+}
+
+void SpectralNoiseSuppressor::Reset() noexcept {
+    initialized_noise_ = false;
+    in_fill_ = 0;
+    std::fill(in_ring_.begin(), in_ring_.end(), 0.0f);
+    std::fill(out_overlap_.begin(), out_overlap_.end(), 0.0f);
+    std::fill(out_ready_.begin(), out_ready_.end(), 0.0f);
+    std::fill(smooth_psd_.begin(), smooth_psd_.end(), 1e-6f);
+    std::fill(noise_psd_.begin(), noise_psd_.end(), 1e-6f);
+    std::fill(prev_gain_.begin(), prev_gain_.end(), 1.0f);
+    std::fill(prev_post_snr_.begin(), prev_post_snr_.end(), 1.0f);
+}
+
+void SpectralNoiseSuppressor::ProcessFrame256() noexcept {
+    for (size_t i = 0; i < kFftSize; ++i) {
+        fft_re_[i] = in_ring_[i] * window_[i];
+        fft_im_[i] = 0.0f;
+    }
+
+    Radix2Fft512(fft_re_.data(), fft_im_.data(), twiddle_cos_.data(), twiddle_sin_.data(), false);
+
+    // Minimum gain floor scales smoothly in dB with strength_ (0.70 -> -18.2 dB, 0.85 -> -22.1 dB, 1.0 -> -26 dB)
+    const float gain_floor = std::pow(10.0f, (-26.0f * strength_) / 20.0f);
+    const float over_sub = 1.0f + 1.4f * strength_;
+    constexpr float kDdAlpha = 0.92f;
+
+    if (!initialized_noise_) {
+        for (size_t k = 0; k < kNumBins; ++k) {
+            const float psd = fft_re_[k] * fft_re_[k] + fft_im_[k] * fft_im_[k];
+            const float init_p = std::max(psd, 1e-8f);
+            smooth_psd_[k] = init_p;
+            noise_psd_[k] = init_p;
+        }
+        initialized_noise_ = true;
+    }
+
+    for (size_t k = 0; k < kNumBins; ++k) {
+        const float psd = fft_re_[k] * fft_re_[k] + fft_im_[k] * fft_im_[k];
+        // Temporally smoothed periodogram suppresses exponential variance of stationary noise bins
+        smooth_psd_[k] = 0.65f * smooth_psd_[k] + 0.35f * psd;
+        float n_psd = std::max(noise_psd_[k], 1e-8f);
+
+        // Speech Presence Probability (SPP) from smoothed posterior SNR
+        const float smooth_gamma = std::min(smooth_psd_[k] / n_psd, 1e4f);
+        const float spp = std::clamp((smooth_gamma - 1.8f) / 3.2f, 0.0f, 1.0f);
+
+        // Symmetric tracking during noise-only frames (spp ~ 0); freeze upward drift during speech (spp ~ 1)
+        const float alpha_n = 0.88f + 0.118f * spp;
+        n_psd = alpha_n * n_psd + (1.0f - alpha_n) * smooth_psd_[k];
+        noise_psd_[k] = std::max(n_psd, 1e-8f);
+
+        // Decision-directed a-priori SNR estimate (prevents musical-noise warbling)
+        const float gamma = std::min(psd / noise_psd_[k], 1e4f);
+        const float inst_xi = std::max(gamma - over_sub, 0.0f);
+        const float prev_xi = prev_gain_[k] * prev_gain_[k] * prev_post_snr_[k];
+        const float xi = std::max(kDdAlpha * prev_xi + (1.0f - kDdAlpha) * inst_xi, 0.0f);
+
+        // Smooth Wiener spectral gain with dB-scaled floor (no linear leakage cap)
+        const float wiener = xi / (xi + 1.0f);
+        const float final_gain = std::max(gain_floor, std::pow(std::max(wiener, gain_floor), strength_));
+
+        prev_gain_[k] = final_gain;
+        prev_post_snr_[k] = gamma;
+
+        fft_re_[k] *= final_gain;
+        fft_im_[k] *= final_gain;
+        if (k > 0 && k < kNumBins - 1) {
+            fft_re_[kFftSize - k] = fft_re_[k];
+            fft_im_[kFftSize - k] = -fft_im_[k];
+        }
+    }
+
+    Radix2Fft512(fft_re_.data(), fft_im_.data(), twiddle_cos_.data(), twiddle_sin_.data(), true);
+
+    for (size_t i = 0; i < kHopSize; ++i) {
+        out_ready_[i] = out_overlap_[i] + fft_re_[i] * window_[i];
+        out_overlap_[i] = fft_re_[i + kHopSize] * window_[i + kHopSize];
+    }
+}
+
+void SpectralNoiseSuppressor::ProcessInPlace(float* samples, size_t count) noexcept {
+    if (samples == nullptr || count == 0 || strength_ <= 1e-4f) {
+        return;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const float x = std::isfinite(samples[i]) ? samples[i] : 0.0f;
+        in_ring_[kHopSize + in_fill_] = x;
+        samples[i] = out_ready_[in_fill_];
+        ++in_fill_;
+        if (in_fill_ == kHopSize) {
+            ProcessFrame256();
+            std::memmove(in_ring_.data(), in_ring_.data() + kHopSize, kHopSize * sizeof(float));
+            in_fill_ = 0;
+        }
+    }
+}
+
 void ApplyOutputGainAndLimiter(
     float* samples,
     size_t count,

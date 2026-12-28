@@ -78,6 +78,7 @@ pub struct StartEngineArgs {
     pub formant: Option<f64>,
     pub dry_wet: Option<f64>,
     pub gain_db: Option<f64>,
+    pub denoise: Option<f64>,
 }
 
 #[tauri::command]
@@ -118,6 +119,9 @@ pub fn start_engine(
     }
     if let Some(v) = args.gain_db {
         cmd.args(["--gain", &format!("{v:.3}")]);
+    }
+    if let Some(v) = args.denoise {
+        cmd.args(["--denoise", &format!("{v:.3}")]);
     }
 
     let mut child = cmd
@@ -236,6 +240,7 @@ pub struct TuneArgs {
     pub formant: Option<f64>,
     pub dry_wet: Option<f64>,
     pub gain_db: Option<f64>,
+    pub denoise: Option<f64>,
     pub bypass: Option<bool>,
 }
 
@@ -259,6 +264,9 @@ pub fn tune_engine(state: State<'_, AppState>, args: TuneArgs) -> Result<Value, 
     }
     if let Some(v) = args.gain_db {
         let _ = writeln!(stdin, "SET_GAIN {v:.3}");
+    }
+    if let Some(v) = args.denoise {
+        let _ = writeln!(stdin, "SET_DENOISE {v:.3}");
     }
     if let Some(b) = args.bypass {
         let _ = writeln!(stdin, "SET_BYPASS {}", if b { 1 } else { 0 });
@@ -288,6 +296,7 @@ pub struct SaveConfigArgs {
     pub f0_min_hz: Option<f64>,
     pub f0_max_hz: Option<f64>,
     pub protect_voiceless: Option<f64>,
+    pub denoise_strength: Option<f64>,
     pub dry_wet_mix: Option<f64>,
     pub output_gain_db: Option<f64>,
     pub vad_open_dbfs: Option<f64>,
@@ -331,6 +340,9 @@ pub fn save_config(app: AppHandle, args: SaveConfigArgs) -> Result<Value, String
     }
     if let Some(v) = args.protect_voiceless {
         cfg["tuning"]["protect_voiceless"] = json!(v);
+    }
+    if let Some(v) = args.denoise_strength {
+        cfg["tuning"]["denoise_strength"] = json!(v);
     }
     if let Some(v) = args.dry_wet_mix {
         cfg["tuning"]["dry_wet_mix"] = json!(v);

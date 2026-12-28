@@ -310,6 +310,9 @@ ConfigValidationResult ValidateConfig(const VoiceProfileConfig& cfg) {
     if (!IsFinite(t.protect_voiceless) || t.protect_voiceless < 0.0f || t.protect_voiceless > 0.5f) {
         return {false, "tuning.protect_voiceless must be within [0, 0.5]"};
     }
+    if (!IsFinite(t.denoise_strength) || t.denoise_strength < 0.0f || t.denoise_strength > 1.0f) {
+        return {false, "tuning.denoise_strength must be within [0, 1]"};
+    }
     if (!IsFinite(t.dry_wet_mix) || t.dry_wet_mix < 0.0f || t.dry_wet_mix > 1.0f) {
         return {false, "tuning.dry_wet_mix must be within [0, 1]"};
     }
@@ -364,6 +367,7 @@ bool ParseProfileConfigJson(
         !ReadFloat(kv, "tuning.f0_max_hz", cfg.tuning.f0_max_hz, out_error) ||
         !ReadFloat(kv, "tuning.index_blend_rate", cfg.tuning.index_blend_rate, out_error) ||
         !ReadFloat(kv, "tuning.protect_voiceless", cfg.tuning.protect_voiceless, out_error) ||
+        !ReadFloat(kv, "tuning.denoise_strength", cfg.tuning.denoise_strength, out_error) ||
         !ReadFloat(kv, "tuning.dry_wet_mix", cfg.tuning.dry_wet_mix, out_error) ||
         !ReadFloat(kv, "tuning.output_gain_db", cfg.tuning.output_gain_db, out_error) ||
         !ReadFloat(kv, "tuning.limiter_ceiling", cfg.tuning.limiter_ceiling, out_error) ||

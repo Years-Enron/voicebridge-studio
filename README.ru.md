@@ -39,7 +39,7 @@
 
 1. **Изолированная архитектура жёсткого реального времени (по принципам NVIDIA Broadcast / Maxine Audio SDK)**
    - WebView UI ↔ Rust-оркестратор ↔ отдельный C++20 sidecar-процесс `avb_host --ipc` — **без локальных HTTP-портов и без зависимости от Python во время работы**.
-   - Фиксированные кадры 48 кГц / 10 мс, lock-free SPSC-буфер, ФВЧ Баттерворта 80 Гц от задувания, гистерезисный VAD-гейт и фазовая сшивка SOLA.
+   - Фиксированные кадры 48 кГц / 10 мс, lock-free SPSC-буфер, ФВЧ Баттерворта 80 Гц от задувания, **встроенное спектральное шумоподавление 48 кГц (NVIDIA Broadcast не нужен)**, гистерезисный VAD-гейт и фазовая сшивка SOLA.
    - **Встроенная локализация RU / EN / ZH**: мгновенное переключение в боковой панели с сохранением в `localStorage` и автотестом вёрстки на отсутствие переполнения кириллицы (`I18N-01` через Chrome CDP).
 2. **Универсальное ускорение на всех популярных GPU (NVIDIA + AMD + Intel + Qualcomm + Apple Silicon)**
    - **Windows (без установки CUDA / ROCm SDK)**: в установщики `.exe` и `.msi` уже встроены официальные `ONNX Runtime DirectML 1.20.1` + `DirectML.dll 1.15.2` с **автоматическим выбором дискретной видеокарты через DXGI** (пропускает программный WARP и на ноутбуках с двумя GPU выбирает мощную дискретную карту). Из коробки ускоряет **NVIDIA (GTX 16xx / RTX 20/30/40/50)**, **AMD Radeon (RX 5000/6000/7000/9000 и встройки Ryzen)**, **Intel (Arc A/B, Core Ultra Arc iGPU, Iris Xe / UHD)** и **Qualcomm Adreno (Windows ARM64)**.
@@ -82,7 +82,7 @@
 powershell -ExecutionPolicy Bypass -File scripts\build_app_windows.ps1
 # Добавьте -WithPython для автоустановки Python-окружения (автоопределение NVIDIA / AMD / Intel или флаг -GpuVendor)
 ```
-Маршрутизация Path A по умолчанию (`configs/voicebridge_windows.json`): `Микрофон -> NVIDIA Broadcast -> VoiceBridge Studio -> VB-Cable CABLE Input`.
+Встроенное шумоподавление 48 кГц работает на любых GPU (NVIDIA Broadcast не требуется). Нажмите в приложении **«Установить вирт. микрофон»** для настройки VB-Cable и выберите его в Discord, OBS или играх.
 
 ### Linux (`.AppImage` / `.deb`, захват PipeWire зарезервирован)
 ```bash

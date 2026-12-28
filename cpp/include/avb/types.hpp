@@ -30,7 +30,8 @@ struct AnimeVoiceTuning {
     float f0_max_hz = 1300.0f;             // higher ceiling than normal speech to keep anime giggles/exclamations intact
     float index_blend_rate = 0.45f;        // retrieval feature mix [0.0, 1.0]
     float protect_voiceless = 0.33f;       // RVC v2 unvoiced consonant protection [0.0, 0.5] (preserves s/sh/t/k/breaths)
-    float dry_wet_mix = 1.0f;              // 1.0 = full converted voice, 0.0 = dry Broadcast input
+    float denoise_strength = 0.70f;        // built-in 48 kHz spectral noise suppression [0.0 = off, 1.0 = max]
+    float dry_wet_mix = 1.0f;              // 1.0 = full converted voice, 0.0 = dry input
     float output_gain_db = 0.0f;
     float limiter_ceiling = 0.96f;
 };
@@ -52,8 +53,8 @@ struct ModelArtifacts {
 };
 
 struct AudioRoutingConfig {
-    std::string input_device_match = "NVIDIA Broadcast";
-    std::string output_device_match = "CABLE Input"; // VB-Cable or custom SysVAD virtual mic
+    std::string input_device_match = "default";
+    std::string output_device_match = "CABLE Input"; // VB-Cable or BlackHole 2ch virtual mic
 };
 
 struct VoiceProfileConfig {

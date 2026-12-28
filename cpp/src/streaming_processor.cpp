@@ -14,7 +14,8 @@ StreamingVoiceProcessor::StreamingVoiceProcessor(
       engine_(std::move(engine)),
       vad_gate_(config.vad, config.streaming.sample_rate),
       sola_(config.streaming.sola_overlap_samples, config.streaming.sola_search_samples),
-      hpf_(config.streaming.sample_rate) {}
+      hpf_(config.streaming.sample_rate),
+      denoiser_(config.tuning.denoise_strength) {}
 
 bool StreamingVoiceProcessor::Initialize(std::string& out_error) {
     auto valid = ValidateConfig(cfg_);
@@ -68,9 +69,11 @@ bool StreamingVoiceProcessor::ProcessHop(
     const size_t hop48 = cfg_.streaming.hop_samples;
     const size_t hop16 = hop48 / 3;
 
-    // 80 Hz Butterworth HPF cleans desk rumble & plosives before VAD, F0, and VC.
+    // 80 Hz Butterworth HPF + built-in 48 kHz spectral noise suppressor clean room noise & plosives
+    // across all GPUs/OSes without needing NVIDIA Broadcast.
     std::memcpy(filtered_hop_48k_.data(), in_hop_48k, hop48 * sizeof(float));
     hpf_.ProcessInPlace(filtered_hop_48k_.data(), hop48);
+    denoiser_.ProcessInPlace(filtered_hop_48k_.data(), hop48);
     const float* clean_hop = filtered_hop_48k_.data();
 
     // Shift rolling 48 kHz window and append clean incoming hop (no allocations).
@@ -166,6 +169,7 @@ bool StreamingVoiceProcessor::ProcessHop(
 
 void StreamingVoiceProcessor::UpdateTuning(const AnimeVoiceTuning& tuning) {
     cfg_.tuning = tuning;
+    denoiser_.SetStrength(tuning.denoise_strength);
     if (engine_) {
         engine_->UpdateTuning(tuning);
     }
@@ -181,6 +185,7 @@ void StreamingVoiceProcessor::Reset() noexcept {
     sola_.Reset();
     decimator_.Reset();
     hpf_.Reset();
+    denoiser_.Reset();
     was_silent_ = true;
     if (engine_) {
         engine_->Reset();

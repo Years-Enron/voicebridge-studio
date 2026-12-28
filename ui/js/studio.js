@@ -130,12 +130,16 @@ export function updateSliderLabels() {
   const f = parseFloat(document.getElementById('formantSlider').value);
   const dw = parseFloat(document.getElementById('dryWetSlider').value);
   const g = parseFloat(document.getElementById('gainSlider').value);
+  const dnsEl = document.getElementById('denoiseSlider');
+  const dns = dnsEl ? parseFloat(dnsEl.value) : 0.7;
   const pTxt = (p >= 0 ? '+' : '') + p.toFixed(1) + ' st';
   const fTxt = (f >= 0 ? '+' : '') + f.toFixed(2) + ' st';
   document.getElementById('pitchVal').textContent = pTxt;
   document.getElementById('formantVal').textContent = fTxt;
   document.getElementById('dryWetVal').textContent = Math.round(dw * 100) + '%';
   document.getElementById('gainVal').textContent = (g >= 0 ? '+' : '') + g.toFixed(1) + ' dB';
+  const dnsVal = document.getElementById('denoiseVal');
+  if (dnsVal) dnsVal.textContent = Math.round(dns * 100) + '%';
   document.getElementById('activePitchTag').textContent = 'Pitch ' + pTxt;
   document.getElementById('activeFormantTag').textContent = 'Formant ' + fTxt;
 }
@@ -152,6 +156,7 @@ export function onTuneChange() {
         formant: parseFloat(document.getElementById('formantSlider').value),
         dry_wet: parseFloat(document.getElementById('dryWetSlider').value),
         gain_db: parseFloat(document.getElementById('gainSlider').value),
+        denoise: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.7'),
       },
     });
   }, 25);
@@ -297,6 +302,7 @@ export async function runQuickPresetAudition() {
         formant: parseFloat(document.getElementById('formantSlider').value),
         dry_wet: parseFloat(document.getElementById('dryWetSlider').value),
         gain_db: parseFloat(document.getElementById('gainSlider').value),
+        denoise: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.7'),
       },
     });
     if (!d.ok) {

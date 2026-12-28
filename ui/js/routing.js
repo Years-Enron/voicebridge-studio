@@ -61,6 +61,7 @@ export async function toggleEngine() {
         formant: parseFloat(document.getElementById('formantSlider').value),
         dry_wet: parseFloat(document.getElementById('dryWetSlider').value),
         gain_db: parseFloat(document.getElementById('gainSlider').value),
+        denoise: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.7'),
       },
     });
     if (!data.ok) {
@@ -90,6 +91,7 @@ export async function saveCurrentConfig() {
       formant_shift_semitones: parseFloat(document.getElementById('formantSlider').value),
       dry_wet_mix: parseFloat(document.getElementById('dryWetSlider').value),
       output_gain_db: parseFloat(document.getElementById('gainSlider').value),
+      denoise_strength: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.7'),
       input_device_match: document.getElementById('inputDevice').value,
       output_device_match: document.getElementById('outputDevice').value,
     },
@@ -143,6 +145,7 @@ export async function runCustomAudition() {
         formant: parseFloat(document.getElementById('formantSlider').value),
         dry_wet: parseFloat(document.getElementById('dryWetSlider').value),
         gain_db: parseFloat(document.getElementById('gainSlider').value),
+        denoise: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.7'),
       },
     });
     if (!d.ok) {

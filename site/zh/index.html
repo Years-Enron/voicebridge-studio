@@ -313,8 +313,8 @@
             <p>不会。全部实时变声、Voice DNA 声纹建模与 RVC v2 训练均在你的电脑本地完成，零云端通信、零本地 HTTP 监听端口。</p>
           </details>
           <details class="faq-item">
-            <summary>如何接到 Discord、OBS、微信或游戏语音里使用？</summary>
-            <p>Windows 推荐串联 <code>麦克风 → NVIDIA Broadcast → VoiceBridge Studio → VB-Cable</code>，然后在游戏/OBS 中把麦克风设为 VB-Cable；macOS 安装 BlackHole 2ch 并在应用输出选择 BlackHole 即可。</p>
+            <summary>怎么把变声接到 Discord、OBS、微信或游戏语音里？需要装 NVIDIA Broadcast 吗？</summary>
+            <p><b>不需要装 NVIDIA Broadcast</b> — VoiceBridge Studio 已<b>内置 48 kHz 实时频谱降噪</b>（全厂商 AMD / Intel / NVIDIA / Mac 通用，自动消除风扇和环境底噪）。只需在软件里点一次<b>「一键安装虚拟麦」</b>（Windows 自动唤起微软签名 VB-Cable，macOS 装 BlackHole 2ch，Linux 自动创建 PipeWire 虚拟麦），装完后在游戏/微信/OBS 中把麦克风选为该虚拟麦即可。</p>
           </details>
         </div>
       </div>

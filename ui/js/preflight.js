@@ -50,10 +50,35 @@ export function renderPreflight(report) {
   }
 }
 
+export async function setupVirtualMic() {
+  const res = await safeInvoke('setup_virtual_mic');
+  if (res && res.ok) {
+    showToast(res.message || 'Virtual microphone setup launched');
+    if (typeof window.refreshDevices === 'function') {
+      await window.refreshDevices();
+      const outSel = document.getElementById('outputDevice');
+      if (outSel) {
+        for (const opt of outSel.options) {
+          const low = opt.value.toLowerCase();
+          if (low.includes('cable') || low.includes('blackhole') || low.includes('voicebridge')) {
+            outSel.value = opt.value;
+            break;
+          }
+        }
+      }
+    }
+    await runPreflightCheck(false);
+  } else {
+    showToast(res?.error || 'Virtual microphone setup failed');
+  }
+}
+
 async function handlePreflightAction(kind) {
   if (kind === 'open_os_settings') {
     await safeInvoke('open_os_audio_settings');
     showToast(t('pf_opened_settings'));
+  } else if (kind === 'install_virtual_mic') {
+    await setupVirtualMic();
   } else if (kind === 'download_sota_bases') {
     if (typeof window.switchPage === 'function') {
       window.switchPage('train', document.querySelectorAll('.nav-item')[3]);
