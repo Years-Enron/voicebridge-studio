@@ -1,6 +1,6 @@
 param(
     [string]$TensorRtRoot = "",
-    [ValidateSet("auto", "nvidia", "amd", "cpu")]
+    [ValidateSet("auto", "nvidia", "amd", "intel", "cpu")]
     [string]$GpuVendor = "auto",
     [switch]$WithPython
 )

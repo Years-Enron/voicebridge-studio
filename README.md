@@ -14,19 +14,22 @@
 1. **进程隔离的硬实时架构（借鉴 NVIDIA Broadcast / Maxine Audio SDK）**
    - WebView UI ↔ Rust 编排层 ↔ 独立 C++20 `avb_host --ipc` 侧车，**零本地 HTTP 端口、零运行期 Python 依赖**。
    - 锁定 48 kHz / 10 ms 帧与无锁 SPSC 环形缓冲、80 Hz Butterworth 高通防喷麦、滞回 VAD 门控与 SOLA 相位拼接。
-2. **全厂商 GPU 硬件加速（NVIDIA + AMD + Apple Silicon 开箱即用）**
-   - **Windows 通用 GPU（免装 CUDA/ROCm）**：安装包内置官方 `ONNX Runtime DirectML` + `DirectML.dll`，开箱加速全部 **AMD Radeon（RX 5000 / 6000 / 7000 / 9000 与 Ryzen 核显）**、**NVIDIA（GTX 16xx / RTX 20 / 30 / 40 / 50 全系）** 与 **Intel Arc**；
+2. **全厂商常见 GPU 硬件加速（NVIDIA + AMD + Intel + Qualcomm + Apple Silicon 开箱即用）**
+   - **Windows 通用 GPU（免装 CUDA/ROCm）**：安装包内置官方 `ONNX Runtime DirectML` + `DirectML.dll`，通过 DXGI 自动跳过软件渲染器并在双显卡笔记本上自动优选独显，开箱加速全部 **NVIDIA（GTX 16xx / RTX 20 / 30 / 40 / 50）**、**AMD Radeon（RX 5000 / 6000 / 7000 / 9000 与 Ryzen 680M/780M/890M 核显）**、**Intel（Arc A/B 独显、Core Ultra Arc 核显与 Iris Xe / UHD）** 与 **Qualcomm Adreno（Windows ARM64）**；
    - **NVIDIA 极速模式**：支持自动识别 RTX 20/30/40/50（`sm_75` / `sm_86` / `sm_89` / `sm_120`）编译原生 TensorRT FP16 引擎；
-   - **Linux 显卡加速**：动态探测 `CUDA`（NVIDIA）与 `ROCm` / `MIGraphX`（AMD Radeon）；
-   - **Apple Silicon**：SOTA FP32 精确并行调度（实测 M2 Max `RTF 0.73 PASS`）+ `AnimeDSP`（~0.9 ms 零权重兜底）。
+   - **Linux 显卡加速**：通过官方 `OrtApi` 自动探测 `CUDA`（NVIDIA）、`ROCm` / `MIGraphX`（AMD Radeon）与 `OpenVINO GPU_FP32`（Intel Arc / Core Ultra / Iris Xe）；
+   - **Apple Silicon (M1/M2/M3/M4)**：SOTA FP32 精确并行调度（实测 M2 Max `RTF 0.73 PASS`）+ CoreML + `AnimeDSP`（~0.9 ms 零权重兜底）。
 
 | 硬件平台 | 实时推理引擎（`avb_host`） | 离线微调训练（Python） | 依赖要求 |
 | :--- | :--- | :--- | :--- |
-| **Windows · AMD Radeon (RX 5000/6000/7000/9000)** | **ONNX DirectML**（默认内置） / `AnimeDSP` | `torch-directml`（`--device dml`） | **免装 ROCm/CUDA**，安装即用 |
-| **Windows · NVIDIA (GTX 16xx / RTX 20/30/40/50)** | **ONNX DirectML**（默认） / **CUDA** / **TensorRT FP16** | PyTorch `cu124` (RTX 20–40) / `cu128` (RTX 50) | DirectML 免配置；TRT 可选 |
-| **Linux · AMD Radeon (RX 6000/7000/9000)** | **ONNX ROCm / MIGraphX** / `AnimeDSP` | PyTorch ROCm（`--device cuda`） | AMD ROCm 6.x |
-| **Linux · NVIDIA RTX** | **ONNX CUDA** / **TensorRT FP16** | PyTorch CUDA | NVIDIA Driver + CUDA |
-| **macOS · Apple Silicon (M1/M2/M3/M4)** | **ONNX FP32 并行** / CoreML / `AnimeDSP` | PyTorch **MPS** | 开箱即用 |
+| **Windows · NVIDIA (GTX 16xx / RTX 20/30/40/50)** | **ONNX DirectML**（默认自动选独显） / **CUDA** / **TensorRT FP16** | PyTorch `cu124` (RTX 20–40) / `cu128` (RTX 50) | DirectML 免配置；TRT 可选 |
+| **Windows · AMD Radeon (RX 5000/6000/7000/9000 & Ryzen iGPU)** | **ONNX DirectML**（默认内置） / `AnimeDSP` | `torch-directml`（`--device dml`） | **免装 ROCm/CUDA**，安装即用 |
+| **Windows · Intel (Arc A/B / Core Ultra / Iris Xe / UHD)** | **ONNX DirectML**（默认） / **OpenVINO GPU** / `AnimeDSP` | PyTorch **Intel XPU**（`--device xpu`） / `torch-directml` | DirectML 免配置，安装即用 |
+| **Windows · Qualcomm Adreno (Snapdragon X)** | **ONNX DirectML**（D3D12） / `AnimeDSP` | DirectML / CPU | 免装 SDK，安装即用 |
+| **Linux · NVIDIA RTX** | **ONNX CUDA** / **TensorRT FP16** | PyTorch CUDA（`--device cuda`） | NVIDIA Driver + CUDA |
+| **Linux · AMD Radeon (RX 6000/7000/9000)** | **ONNX ROCm / MIGraphX** / `AnimeDSP` | PyTorch ROCm（`--device rocm`） | AMD ROCm 6.x |
+| **Linux · Intel Arc / Core Ultra / Iris Xe** | **ONNX OpenVINO (`GPU_FP32`)** / `AnimeDSP` | PyTorch **Intel XPU**（`--device xpu`） | Intel GPU 驱动 + OpenVINO / XPU |
+| **macOS · Apple Silicon (M1/M2/M3/M4)** | **ONNX FP32 并行** / CoreML / `AnimeDSP` | PyTorch **MPS**（`--device mps`） | 开箱即用 |
 3. **Voice DNA 专属自然音色 + 0s / 10s / 1min / 10min 四档自适应路由**
    - 15 秒 / 45 秒语音学提词器 + RMVPE / 16 阶 LPC 声道长度体检 + 保范数 256 维 VCTK 声纹融合；
    - 自动体检任意目标音频并路由零样本 / 冻结 `enc_p` Few-Shot / 全量对抗微调，支持双端平行 DTW 768×768 特征去泄漏矩阵（0 ms 运行期开销代数融合）。
@@ -64,13 +67,13 @@
 ```
 产出已签名产物：
 - `src-tauri/target/release/bundle/macos/VoiceBridgeStudio.app`
-- `src-tauri/target/release/bundle/dmg/VoiceBridgeStudio_2.0.0_aarch64.dmg`
+- `src-tauri/target/release/bundle/dmg/VoiceBridgeStudio_2.0.1_aarch64.dmg`
 
-### Windows 11 + RTX 5070 Ti（`.exe` NSIS + `.msi`）
+### Windows 11 · 全系 GPU（`.exe` NSIS + `.msi`）
 ```powershell
-# 自动拉取官方 ONNX Runtime (win-x64)、探测 TensorRT 10.8+、编译 avb_host.exe 并打出安装包
+# 自动拉取官方 ONNX Runtime DirectML (win-x64) + DirectML.dll、探测可选 TensorRT、编译 avb_host.exe 并打出安装包
 powershell -ExecutionPolicy Bypass -File scripts\build_app_windows.ps1
-# 如需同步配置 RTX 5070 Ti (sm_120) PyTorch cu128 训练虚拟环境，附加 -WithPython
+# 如需同步配置 Python 训练环境，附加 -WithPython（自动识别 NVIDIA / AMD / Intel GPU，也可用 -GpuVendor 手动指定）
 ```
 默认绑定 `configs/voicebridge_windows.json`（Path A 串联：`麦克风 -> NVIDIA Broadcast -> VoiceBridge Studio -> VB-Cable CABLE Input`）。
 

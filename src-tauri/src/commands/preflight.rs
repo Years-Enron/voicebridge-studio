@@ -8,10 +8,14 @@ use tauri::AppHandle;
 fn detect_gpu_summary() -> String {
     #[cfg(target_os = "macos")]
     {
-        format!(
-            "Apple Silicon ({}) · SOTA FP32 精确并行调度 + CoreML / AnimeDSP",
-            std::env::consts::ARCH
-        )
+        let brand = Command::new("sysctl")
+            .args(["-n", "machdep.cpu.brand_string"])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("Apple Silicon ({})", std::env::consts::ARCH));
+        format!("{brand} · SOTA FP32 精确并行调度 + CoreML / PyTorch MPS / AnimeDSP")
     }
 
     #[cfg(target_os = "windows")]
@@ -29,25 +33,33 @@ fn detect_gpu_summary() -> String {
             let names = String::from_utf8_lossy(&out.stdout).trim().to_string();
             let low = names.to_lowercase();
             if !names.is_empty() {
-                if low.contains("nvidia") {
-                    return format!("{names} · 支持 DirectML (免装工具链) + CUDA / TensorRT FP16");
+                let has_nv = low.contains("nvidia");
+                let has_amd = low.contains("amd") || low.contains("radeon");
+                let has_intel = low.contains("intel") || low.contains("arc") || low.contains("iris");
+                let has_qcom = low.contains("qualcomm") || low.contains("adreno");
+                if has_nv {
+                    return format!("{names} · 自动优选独显 DirectML (免装工具链) + CUDA / TensorRT FP16");
                 }
-                if low.contains("amd") || low.contains("radeon") {
+                if has_amd {
                     return format!("{names} · 已支持 ONNX DirectML GPU 实时加速 + torch-directml 训练");
                 }
-                if low.contains("intel") {
-                    return format!("{names} · 已支持 ONNX DirectML GPU 实时加速");
+                if has_intel {
+                    return format!("{names} · 已支持 ONNX DirectML / OpenVINO GPU + Intel XPU 训练");
+                }
+                if has_qcom {
+                    return format!("{names} · 已支持 ONNX DirectML (Adreno D3D12) GPU 加速");
                 }
                 return format!("{names} · ONNX DirectML / CPU 就绪");
             }
         }
-        "Windows x64 · 支持 NVIDIA (DirectML/CUDA/TensorRT) 与 AMD Radeon (DirectML)".to_string()
+        "Windows x64 · 支持 NVIDIA / AMD Radeon / Intel Arc·Iris / Adreno (DirectML)".to_string()
     }
 
     #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
     {
         let mut has_nv = false;
         let mut has_amd = false;
+        let mut has_intel = false;
         if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
             for e in entries.flatten() {
                 let vendor_p = e.path().join("device").join("vendor");
@@ -57,18 +69,24 @@ fn detect_gpu_summary() -> String {
                         has_nv = true;
                     } else if v == "0x1002" {
                         has_amd = true;
+                    } else if v == "0x8086" {
+                        has_intel = true;
                     }
                 }
             }
         }
-        if has_nv && has_amd {
-            return "Linux · 检测到 NVIDIA + AMD 双显卡（支持 CUDA / TensorRT / ROCm）".to_string();
-        }
+        let mut vendors: Vec<&str> = Vec::new();
         if has_nv {
-            return "Linux · 检测到 NVIDIA GPU（支持 ONNX CUDA / TensorRT FP16）".to_string();
+            vendors.push("NVIDIA (CUDA/TensorRT)");
         }
         if has_amd {
-            return "Linux · 检测到 AMD Radeon GPU（支持 ONNX ROCm / MIGraphX 与 PyTorch ROCm）".to_string();
+            vendors.push("AMD Radeon (ROCm/MIGraphX)");
+        }
+        if has_intel {
+            vendors.push("Intel Arc/Iris (OpenVINO/XPU)");
+        }
+        if !vendors.is_empty() {
+            return format!("Linux · 检测到 {}", vendors.join(" + "));
         }
         format!("Linux ({}) · ONNX Runtime / AnimeDSP 就绪", std::env::consts::ARCH)
     }

@@ -4,7 +4,9 @@
 Reports available hardware acceleration across:
   - NVIDIA GPUs (CUDA / TensorRT, RTX 20/30/40/50 & GTX 16xx)
   - AMD Radeon GPUs (Windows DirectML via torch-directml & ONNX DirectML; Linux ROCm/HIP)
-  - Apple Silicon (MPS / CoreML)
+  - Intel GPUs (Arc A/B & Core Ultra / Iris Xe via PyTorch XPU, DirectML & OpenVINO)
+  - Qualcomm Adreno (Windows ARM64 DirectML)
+  - Apple Silicon (M1/M2/M3/M4 via MPS / CoreML)
 """
 
 from __future__ import annotations
@@ -39,6 +41,9 @@ def main() -> int:
             else:
                 major, minor = torch.cuda.get_device_capability(0)
                 info["gpu_backend"] = f"nvidia_cuda_sm_{major}{minor}"
+        elif hasattr(torch, "xpu") and torch.xpu.is_available():
+            info["gpu_backend"] = "intel_xpu"
+            info["gpu_name"] = torch.xpu.get_device_name(0)
         else:
             try:
                 import torch_directml  # type: ignore

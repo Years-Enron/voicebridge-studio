@@ -275,7 +275,7 @@
             </button>
             <button class="engine-pill" data-backend="onnx" onclick="selectBackend(this)">
               ONNX 神经引擎
-              <small>AMD/NVIDIA DirectML · ROCm · Mac</small>
+              <small>DirectML · CUDA · ROCm · OpenVINO · Mac</small>
             </button>
             <button class="engine-pill" data-backend="tensorrt" onclick="selectBackend(this)">
               TensorRT FP16
@@ -415,9 +415,11 @@
             <div>
               <label class="fld" for="trainDevice">训练加速设备</label>
               <select id="trainDevice">
-                <option value="auto">auto（自动选 NVIDIA CUDA / AMD ROCm·DirectML / Mac MPS）</option>
-                <option value="cuda">cuda（NVIDIA RTX 全系 / Linux AMD ROCm）</option>
-                <option value="dml">dml（Windows AMD Radeon / DirectML GPU）</option>
+                <option value="auto">auto（自动选 CUDA / ROCm / Intel XPU / DirectML / Mac MPS）</option>
+                <option value="cuda">cuda（NVIDIA GTX/RTX 全系）</option>
+                <option value="rocm">rocm（Linux AMD Radeon）</option>
+                <option value="xpu">xpu（Intel Arc A/B · Core Ultra GPU）</option>
+                <option value="dml">dml（Windows AMD / Intel / Adreno DirectML）</option>
                 <option value="mps">mps（Mac Apple Silicon）</option>
                 <option value="cpu">cpu</option>
               </select>

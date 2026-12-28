@@ -23,6 +23,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <dxgi.h>
 #endif
 #endif
 
@@ -50,6 +51,22 @@ namespace {
 #endif
 }
 
+[[maybe_unused]] bool HasEnvVar(const char* name) {
+#if defined(_WIN32)
+    char* buf = nullptr;
+    size_t len = 0;
+    if (_dupenv_s(&buf, &len, name) == 0 && buf != nullptr) {
+        const bool non_empty = buf[0] != '\0';
+        std::free(buf);
+        return non_empty;
+    }
+    return false;
+#else
+    const char* v = std::getenv(name);
+    return v != nullptr && v[0] != '\0';
+#endif
+}
+
 [[maybe_unused]] bool ReadEnvFlag(const char* name) {
     return ReadEnvInt(name, 0) != 0;
 }
@@ -68,6 +85,66 @@ std::wstring ToOrtPath(const std::string& utf8) {
     return out;
 }
 
+std::string WideToUtf8(const wchar_t* wide) {
+    if (wide == nullptr || wide[0] == L'\0') {
+        return {};
+    }
+    const int needed = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+    if (needed <= 1) {
+        return {};
+    }
+    std::string out(static_cast<size_t>(needed - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide, -1, out.data(), needed, nullptr, nullptr);
+    return out;
+}
+
+struct SelectedWindowsGpu {
+    int adapter_index = -1;
+    std::string adapter_name;
+};
+
+// Enumerates DXGI hardware adapters (skipping Microsoft Basic Render Driver / WARP) and
+// selects the discrete GPU with the largest dedicated VRAM on hybrid laptops unless
+// AVB_GPU_DEVICE_ID was explicitly specified by the user.
+SelectedWindowsGpu PickBestWindowsHardwareGpu(int requested_id, bool explicit_id) {
+    SelectedWindowsGpu best{};
+    IDXGIFactory1* factory = nullptr;
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))) || factory == nullptr) {
+        best.adapter_index = requested_id;
+        return best;
+    }
+
+    uint64_t best_vram = 0;
+    UINT idx = 0;
+    IDXGIAdapter1* adapter = nullptr;
+    while (factory->EnumAdapters1(idx, &adapter) != DXGI_ERROR_NOT_FOUND) {
+        DXGI_ADAPTER_DESC1 desc{};
+        if (SUCCEEDED(adapter->GetDesc1(&desc))) {
+            const bool is_software = (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0;
+            if (explicit_id && static_cast<int>(idx) == requested_id) {
+                if (!is_software) {
+                    best.adapter_index = static_cast<int>(idx);
+                    best.adapter_name = WideToUtf8(desc.Description);
+                }
+                adapter->Release();
+                break;
+            }
+            if (!explicit_id && !is_software) {
+                const uint64_t vram = static_cast<uint64_t>(desc.DedicatedVideoMemory);
+                if (best.adapter_index < 0 || vram > best_vram) {
+                    best.adapter_index = static_cast<int>(idx);
+                    best.adapter_name = WideToUtf8(desc.Description);
+                    best_vram = vram;
+                }
+            }
+        }
+        adapter->Release();
+        ++idx;
+    }
+    factory->Release();
+    return best;
+}
+
 using AppendDmlFn = OrtStatus*(ORT_API_CALL*)(OrtSessionOptions*, int);
 
 bool TryAppendCudaViaApi(Ort::SessionOptions& opts, int device_id, std::string& out_ep_name) {
@@ -82,7 +159,19 @@ bool TryAppendCudaViaApi(Ort::SessionOptions& opts, int device_id, std::string& 
     return false;
 }
 
-bool TryAppendWindowsGpuEp(Ort::SessionOptions& opts, int device_id, std::string& out_ep_name, bool& out_is_dml) {
+bool TryAppendOpenVinoGpuViaApi(Ort::SessionOptions& opts, std::string& out_ep_name) {
+    OrtOpenVINOProviderOptions ov_opts{};
+    ov_opts.device_type = "GPU_FP32";
+    OrtStatus* st = Ort::GetApi().SessionOptionsAppendExecutionProvider_OpenVINO(opts, &ov_opts);
+    if (st == nullptr) {
+        out_ep_name = "OpenVINO(GPU_FP32)";
+        return true;
+    }
+    Ort::GetApi().ReleaseStatus(st);
+    return false;
+}
+
+bool TryAppendWindowsGpuEp(Ort::SessionOptions& opts, int device_id, bool explicit_id, std::string& out_ep_name, bool& out_is_dml) {
     out_is_dml = false;
     if (ReadEnvFlag("AVB_FORCE_CPU")) {
         return false;
@@ -93,30 +182,41 @@ bool TryAppendWindowsGpuEp(Ort::SessionOptions& opts, int device_id, std::string
         return true;
     }
 
-    // Default universal Windows GPU EP: DirectML accelerates ALL AMD Radeon (RX 5000/6000/7000/9000),
-    // NVIDIA (GTX 16xx / RTX 20/30/40/50), and Intel Arc GPUs via Direct3D 12 with zero SDK installs.
-    HMODULE ort_mod = GetModuleHandleA("onnxruntime.dll");
-    if (ort_mod == nullptr) {
-        ort_mod = LoadLibraryA("onnxruntime.dll");
-    }
-    if (ort_mod != nullptr) {
-        auto append_dml = reinterpret_cast<AppendDmlFn>(
-            GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_DML"));
-        if (append_dml != nullptr) {
-            opts.DisableMemPattern();
-            opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
-            OrtStatus* st = append_dml(opts, device_id);
-            if (st == nullptr) {
-                out_ep_name = "DirectML(gpu" + std::to_string(device_id) + ")";
-                out_is_dml = true;
-                return true;
+    // Default universal Windows GPU EP: DirectML accelerates ALL AMD Radeon (RX 5000/6000/7000/9000 + Ryzen iGPU),
+    // NVIDIA (GTX 16xx / RTX 20/30/40/50), Intel (Arc A/B + Core Ultra / Iris Xe / UHD), and Qualcomm Adreno GPUs
+    // via Direct3D 12 with zero SDK installs. Skip software WARP adapters and auto-pick the discrete GPU on laptops.
+    const SelectedWindowsGpu picked = PickBestWindowsHardwareGpu(device_id, explicit_id);
+    if (picked.adapter_index >= 0) {
+        HMODULE ort_mod = GetModuleHandleA("onnxruntime.dll");
+        if (ort_mod == nullptr) {
+            ort_mod = LoadLibraryA("onnxruntime.dll");
+        }
+        if (ort_mod != nullptr) {
+            auto append_dml = reinterpret_cast<AppendDmlFn>(
+                GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_DML"));
+            if (append_dml != nullptr) {
+                opts.DisableMemPattern();
+                opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
+                OrtStatus* st = append_dml(opts, picked.adapter_index);
+                if (st == nullptr) {
+                    out_ep_name = "DirectML(gpu" + std::to_string(picked.adapter_index);
+                    if (!picked.adapter_name.empty()) {
+                        out_ep_name += ":" + picked.adapter_name;
+                    }
+                    out_ep_name += ")";
+                    out_is_dml = true;
+                    return true;
+                }
+                Ort::GetApi().ReleaseStatus(st);
             }
-            Ort::GetApi().ReleaseStatus(st);
         }
     }
 
-    // Fallback to CUDA EP if DirectML was unavailable (e.g. CUDA-only onnxruntime build).
-    return TryAppendCudaViaApi(opts, device_id, out_ep_name);
+    // Fallbacks when DirectML is unavailable (e.g. CUDA-only or OpenVINO-only onnxruntime builds).
+    if (TryAppendCudaViaApi(opts, device_id, out_ep_name)) {
+        return true;
+    }
+    return TryAppendOpenVinoGpuViaApi(opts, out_ep_name);
 }
 #else
 const std::string& ToOrtPath(const std::string& utf8) {
@@ -163,6 +263,17 @@ bool TryAppendLinuxGpuEp(Ort::SessionOptions& opts, int device_id, std::string& 
         }
         api.ReleaseStatus(st);
     }
+    // 4. Intel OpenVINO GPU EP (Intel Arc A/B, Core Ultra Arc iGPU, Iris Xe / UHD on Linux)
+    {
+        OrtOpenVINOProviderOptions ov_opts{};
+        ov_opts.device_type = "GPU_FP32";
+        OrtStatus* st = api.SessionOptionsAppendExecutionProvider_OpenVINO(opts, &ov_opts);
+        if (st == nullptr) {
+            out_ep_name = "OpenVINO(GPU_FP32)";
+            return true;
+        }
+        api.ReleaseStatus(st);
+    }
     return false;
 }
 #endif
@@ -204,6 +315,7 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
         return false;
     }
 
+    const bool explicit_gpu_id = HasEnvVar("AVB_GPU_DEVICE_ID");
     const int gpu_device_id = std::max(0, ReadEnvInt("AVB_GPU_DEVICE_ID", 0));
     bool any_dml = false;
 
@@ -218,7 +330,7 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
             gpu_opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
             std::string ep_label;
             bool is_dml = false;
-            if (TryAppendWindowsGpuEp(gpu_opts, gpu_device_id, ep_label, is_dml)) {
+            if (TryAppendWindowsGpuEp(gpu_opts, gpu_device_id, explicit_gpu_id, ep_label, is_dml)) {
                 auto sess = std::make_unique<Ort::Session>(impl_->env, ort_path.c_str(), gpu_opts);
                 used_ep = ep_label;
                 if (is_dml) {
@@ -232,6 +344,7 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
         }
 #elif defined(__linux__)
         (void)prefer_coreml;
+        (void)explicit_gpu_id;
         try {
             Ort::SessionOptions gpu_opts;
             gpu_opts.SetIntraOpNumThreads(threads);
@@ -248,6 +361,7 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
         }
 #elif defined(__APPLE__) && defined(AVB_HAS_COREML_HEADER)
         (void)gpu_device_id;
+        (void)explicit_gpu_id;
         if (prefer_coreml && !ReadEnvFlag("AVB_FORCE_CPU")) {
             try {
                 Ort::SessionOptions coreml_opts;
@@ -268,6 +382,7 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
 #else
         (void)prefer_coreml;
         (void)gpu_device_id;
+        (void)explicit_gpu_id;
 #endif
         try {
             Ort::SessionOptions cpu_opts;

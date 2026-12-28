@@ -178,9 +178,11 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt
+      - name: Flatten release assets & generate SHA256SUMS.txt
         working-directory: release-assets
         run: |
+          find . -mindepth 2 -type f -exec mv -f {} . \;
+          find . -mindepth 1 -type d -exec rm -rf {} +
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 

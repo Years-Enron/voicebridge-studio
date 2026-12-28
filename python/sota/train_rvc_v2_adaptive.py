@@ -51,10 +51,16 @@ def _try_directml_device() -> Optional[torch.device]:
         return None
 
 
+def _has_intel_xpu() -> bool:
+    return hasattr(torch, "xpu") and bool(torch.xpu.is_available())
+
+
 def _pick_device(req: str) -> torch.device:
     req = (req or "auto").strip().lower()
     if req in {"cuda", "rocm"} and torch.cuda.is_available():
         return torch.device("cuda")
+    if req == "xpu" and _has_intel_xpu():
+        return torch.device("xpu")
     if req in {"dml", "directml"}:
         dml = _try_directml_device()
         if dml is not None:
@@ -62,13 +68,17 @@ def _pick_device(req: str) -> torch.device:
     if req == "mps" and hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         return torch.device("mps")
     if req == "auto":
-        # Covers both NVIDIA CUDA and Linux AMD ROCm (HIP builds expose torch.cuda)
+        # 1. NVIDIA CUDA or Linux AMD ROCm (HIP builds expose torch.cuda)
         if torch.cuda.is_available():
             return torch.device("cuda")
-        # Covers Windows AMD Radeon / Intel Arc / general NVIDIA via torch-directml
+        # 2. Intel Arc A/B-series & Intel Core Ultra Arc iGPU (PyTorch 2.5+ native XPU)
+        if _has_intel_xpu():
+            return torch.device("xpu")
+        # 3. Windows AMD Radeon / Intel Arc·Iris / Qualcomm Adreno / general NVIDIA via torch-directml
         dml = _try_directml_device()
         if dml is not None:
             return dml
+        # 4. Apple Silicon M1/M2/M3/M4 via MPS
         if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
             return torch.device("mps")
     return torch.device("cpu")
@@ -79,8 +89,11 @@ def _describe_device(device: torch.device) -> str:
         hip_ver = getattr(torch.version, "hip", None)
         name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "GPU"
         return f"AMD ROCm {hip_ver} ({name})" if hip_ver else f"NVIDIA CUDA ({name})"
+    if device.type == "xpu":
+        name = torch.xpu.get_device_name(0) if _has_intel_xpu() else "Intel GPU"
+        return f"Intel XPU ({name})"
     if device.type == "privateuseone":
-        return "DirectML GPU (Windows AMD/NVIDIA/Intel)"
+        return "DirectML GPU (Windows AMD/NVIDIA/Intel/Adreno)"
     if device.type == "mps":
         return "Apple Silicon MPS"
     return "CPU"
@@ -180,7 +193,7 @@ def main() -> int:
     parser.add_argument("--epochs", type=int, default=0, help="0 = auto from curated_manifest.json")
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--crop-frames", type=int, default=32, help="32 frames = 320 ms (15360 samples @ 48 kHz)")
-    parser.add_argument("--device", type=str, default="auto", choices=["auto", "cuda", "rocm", "dml", "directml", "mps", "cpu"])
+    parser.add_argument("--device", type=str, default="auto", choices=["auto", "cuda", "rocm", "xpu", "dml", "directml", "mps", "cpu"])
     parser.add_argument("--out-pth", type=Path, default=Path("runs/adaptive_rvc_v2.pth"))
     parser.add_argument("--export-onnx-dir", type=Path, default=None, help="Auto-export ONNX after training")
     parser.add_argument("--alignment-pt", type=Path, default=None, help="Optional alignment_adapter.pt to fuse into ONNX")

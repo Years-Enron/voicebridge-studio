@@ -1,6 +1,6 @@
 param(
     [string]$TensorRtRoot = "",
-    [ValidateSet("auto", "nvidia", "amd", "cpu")]
+    [ValidateSet("auto", "nvidia", "amd", "intel", "cpu")]
     [string]$GpuVendor = "auto",
     [switch]$WithPython
 )
@@ -102,6 +102,7 @@ if ($WithPython) {
     if ($ResolvedVendor -eq "auto") {
         if ($GpuNames -match "nvidia") { $ResolvedVendor = "nvidia" }
         elseif ($GpuNames -match "amd|radeon") { $ResolvedVendor = "amd" }
+        elseif ($GpuNames -match "intel|arc|iris") { $ResolvedVendor = "intel" }
         else { $ResolvedVendor = "cpu" }
     }
 
@@ -117,6 +118,15 @@ if ($WithPython) {
     } elseif ($ResolvedVendor -eq "amd") {
         Write-Host "[SETUP-WIN] Detected AMD Radeon GPU -> installing torch-directml + onnxruntime-directml..."
         & $Pip install -r (Join-Path $RootDir "python\requirements_windows_amd.txt")
+    } elseif ($ResolvedVendor -eq "intel") {
+        Write-Host "[SETUP-WIN] Detected Intel Arc / Core Ultra / Iris GPU -> installing PyTorch XPU + onnxruntime-directml..."
+        try {
+            & $Pip install --index-url https://download.pytorch.org/whl/xpu "torch>=2.6.0" "torchaudio>=2.6.0"
+            & $Pip install "onnxruntime-directml>=1.20.1" "numpy>=1.26.4" "scipy>=1.13.1" "soundfile>=0.12.1" "onnx>=1.17.0" "tqdm>=4.66.4"
+        } catch {
+            Write-Host "[SETUP-WIN] PyTorch XPU wheel unavailable for this Python version; falling back to DirectML stack..."
+            & $Pip install -r (Join-Path $RootDir "python\requirements_windows_amd.txt")
+        }
     } else {
         Write-Host "[SETUP-WIN] Installing CPU + DirectML Python stack..."
         & $Pip install -r (Join-Path $RootDir "python\requirements_windows_amd.txt")
