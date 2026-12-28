@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { safeInvoke, showLiveError, showToast } from './ipc.js';
 import { appState } from './state.js';
 import { onTuneChange, playAudioUrl } from './studio.js';
@@ -19,7 +20,7 @@ export async function runTargetCurator() {
   const box = document.getElementById('curateResultBox');
   const badge = document.getElementById('curateRegimeBadge');
   btn.disabled = true;
-  btn.textContent = '正在质检与分析音素覆盖...';
+  btn.textContent = t('btn_curating');
   showLiveError('');
   try {
     const d = await safeInvoke('curate_target_audio', {
@@ -60,7 +61,7 @@ export async function runTargetCurator() {
     showToast(`目标质检完成：推荐 ${d.regime_label}`);
   } finally {
     btn.disabled = false;
-    btn.textContent = '1. 质检净化目标音频并识别最优 AI 策略';
+    btn.textContent = t('btn_curate');
   }
 }
 
@@ -77,7 +78,7 @@ export async function runDualAlignment() {
   const box = document.getElementById('alignResultBox');
   const badge = document.getElementById('alignModeBadge');
   btn.disabled = true;
-  btn.textContent = '正在提取 ContentVec-768 并计算对齐...';
+  btn.textContent = t('btn_aligning');
   showLiveError('');
   try {
     const d = await safeInvoke('align_source_and_target', {
@@ -105,7 +106,7 @@ export async function runDualAlignment() {
     showToast('双端声学与 768 维特征对齐完成');
   } finally {
     btn.disabled = false;
-    btn.textContent = '2. 计算双端分位数 F0 曲线与 768 维特征适配器';
+    btn.textContent = t('btn_align');
   }
 }
 
@@ -150,21 +151,23 @@ export async function startJob(kind) {
     showToast(d.error || '任务启动失败');
     return;
   }
-  showToast(`后台任务已启动：${kind}`);
+  showToast(t('toast_job_started', { kind }));
   document.getElementById('jobConsole').scrollIntoView({ behavior: 'smooth', block: 'center' });
   startJobPolling();
 }
 
 export async function stopJob() {
   await safeInvoke('stop_job');
-  showToast('已发送中止指令');
+  showToast(t('toast_job_stopped'));
   pollJob();
 }
 
 export async function pollJob() {
   const d = await safeInvoke('get_job_status');
   const lbl = document.getElementById('jobStateLabel');
-  lbl.textContent = d.running ? `运行中: ${d.job}` : (d.job ? `已完成: ${d.job} (exit=${d.exit_code})` : '空闲');
+  lbl.textContent = d.running
+    ? t('job_running', { job: d.job })
+    : (d.job ? t('job_done', { job: d.job, code: d.exit_code }) : t('job_idle'));
   if (d.logs && d.logs.length) {
     const pre = document.getElementById('jobConsole');
     pre.textContent = d.logs.join('\n');

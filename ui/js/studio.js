@@ -1,3 +1,4 @@
+import { getRoleText, t } from './i18n.js';
 import { safeInvoke, showLiveError, showToast } from './ipc.js';
 import { appState, VOICE_ROLES } from './state.js';
 
@@ -21,7 +22,7 @@ export function setAuditionControlsDisabled(disabled) {
   const playVc = document.getElementById('playVcBtn');
   if (playVc) {
     playVc.disabled = disabled;
-    playVc.textContent = disabled ? '转换中...' : '▶ 一键试听当前声色';
+    playVc.textContent = disabled ? t('btn_converting') : t('btn_play_vc');
   }
   document.querySelectorAll('.vc-try-btn').forEach(b => { b.disabled = disabled; });
 }
@@ -56,9 +57,9 @@ export function selectPresetSample(key) {
   document.getElementById('sampleFemaleBtn').classList.toggle('active', key === 'female_zh');
   appState.lastAudition.inUrl = '';
   appState.lastAudition.outUrl = '';
-  document.getElementById('activeF0Result').textContent = '点击试听查看真实 F0 偏移';
+  document.getElementById('activeF0Result').textContent = t('f0_click_hint');
   document.getElementById('waveCaption').textContent =
-    (key === 'male_zh' ? '已选内置 48 kHz 男声样本' : '已选内置 48 kHz 女声样本') + ' · 点击任意卡片「试听」即时体验';
+    key === 'male_zh' ? t('wave_sample_male') : t('wave_sample_female');
 }
 
 export function filterRoles(cat, btn) {
@@ -81,16 +82,17 @@ export function renderVoiceCards() {
     card.setAttribute('aria-pressed', r.id === appState.selectedRoleId ? 'true' : 'false');
     const pSign = r.pitch >= 0 ? '+' : '';
     const fSign = r.formant >= 0 ? '+' : '';
+    const rt = getRoleText(r);
     card.innerHTML = `
       <div class="vc-top">
         <div class="vc-icon" style="background:${r.grad}">${r.icon}</div>
-        <span class="vc-cat">${r.catLabel}</span>
+        <span class="vc-cat">${rt.cat}</span>
       </div>
-      <div class="vc-name">${r.name}</div>
-      <div class="vc-desc">${r.desc}</div>
+      <div class="vc-name">${rt.name}</div>
+      <div class="vc-desc">${rt.desc}</div>
       <div class="vc-foot">
-        <span class="vc-params">音高 ${pSign}${r.pitch} · 共振峰 ${fSign}${r.formant}</span>
-        <button class="vc-try-btn" type="button" ${appState.auditionBusy ? 'disabled' : ''}>▶ 试听</button>
+        <span class="vc-params">${t('card_params', { p: `${pSign}${r.pitch}`, f: `${fSign}${r.formant}` })}</span>
+        <button class="vc-try-btn" type="button" ${appState.auditionBusy ? 'disabled' : ''}>${t('card_try')}</button>
       </div>
     `;
     card.addEventListener('click', () => applyRole(r.id, false));
@@ -116,8 +118,8 @@ export function applyRole(roleId, autoAudition) {
   document.getElementById('formantSlider').value = role.formant;
   document.getElementById('activeOrb').textContent = role.icon;
   document.getElementById('activeOrb').style.background = role.grad;
-  document.getElementById('activeRoleName').textContent = role.name;
-  document.getElementById('activeF0Result').textContent = '点击试听查看真实 F0 偏移';
+  document.getElementById('activeRoleName').textContent = getRoleText(role).name;
+  document.getElementById('activeF0Result').textContent = t('f0_click_hint');
   onTuneChange();
   renderVoiceCards();
   if (autoAudition) runQuickPresetAudition();
@@ -212,28 +214,28 @@ function dbToNorm(db) {
   return Math.max(0, Math.min(1, (db + 65) / 65));
 }
 
-export function updateTelemetryUI(t) {
-  appState.isRunning = !!t.running;
-  appState.isBypass = !!t.bypass;
+export function updateTelemetryUI(tel) {
+  appState.isRunning = !!tel.running;
+  appState.isBypass = !!tel.bypass;
 
   document.getElementById('dockDot').className = 'dot' + (appState.isRunning ? ' live' : '');
-  document.getElementById('dockState').textContent = appState.isRunning ? 'LIVE 运行中' : '待机 STANDBY';
-  document.getElementById('dockLatency').textContent = (t.avg_hop_ms ?? 0).toFixed(2) + ' ms';
-  document.getElementById('dockRtf').textContent = (t.rtf ?? 0).toFixed(3);
+  document.getElementById('dockState').textContent = appState.isRunning ? t('dock_live') : t('dock_standby');
+  document.getElementById('dockLatency').textContent = (tel.avg_hop_ms ?? 0).toFixed(2) + ' ms';
+  document.getElementById('dockRtf').textContent = (tel.rtf ?? 0).toFixed(3);
 
   const runBtn = document.getElementById('toggleRunBtn');
-  runBtn.textContent = appState.isRunning ? '停止实时麦克风' : '启动实时麦克风';
+  runBtn.textContent = appState.isRunning ? t('dock_stop_mic') : t('dock_start_mic');
   runBtn.className = appState.isRunning ? 'btn-live-main stop' : 'btn-live-main';
 
   const bypassBtn = document.getElementById('bypassBtn');
   const resetBtn = document.getElementById('resetBtn');
   bypassBtn.disabled = !appState.isRunning;
   resetBtn.disabled = !appState.isRunning;
-  bypassBtn.textContent = appState.isBypass ? '原声: 开' : '原声对比';
+  bypassBtn.textContent = appState.isBypass ? t('dock_bypass_on') : t('dock_bypass_off');
   bypassBtn.className = appState.isBypass ? 'btn-ghost warn-on' : 'btn-ghost';
 
-  const inDb = t.in_dbfs ?? -120;
-  const outDb = t.out_dbfs ?? -120;
+  const inDb = tel.in_dbfs ?? -120;
+  const outDb = tel.out_dbfs ?? -120;
   document.getElementById('inDbVal').textContent = inDb.toFixed(1) + ' dBFS';
   document.getElementById('outDbVal').textContent = outDb.toFixed(1) + ' dBFS';
   document.getElementById('inMeter').style.width = (dbToNorm(inDb) * 100) + '%';
@@ -241,15 +243,15 @@ export function updateTelemetryUI(t) {
 
   const vadDot = document.getElementById('vadDot');
   const vadLabel = document.getElementById('vadLabel');
-  if (appState.isRunning && t.vad_active) {
+  if (appState.isRunning && tel.vad_active) {
     vadDot.className = 'dot live';
-    vadLabel.textContent = '检测到人声 · 正在转换';
+    vadLabel.textContent = t('vad_active');
   } else if (appState.isRunning) {
     vadDot.className = 'dot';
-    vadLabel.textContent = '静音门控省电中';
+    vadLabel.textContent = t('vad_idle');
   } else {
     vadDot.className = 'dot';
-    vadLabel.textContent = '静音门控待机';
+    vadLabel.textContent = t('vad_standby');
   }
 
   if (appState.isRunning) {
@@ -261,17 +263,17 @@ export function updateTelemetryUI(t) {
     drawWaveform();
   }
 
-  if (t.last_error) showLiveError(t.last_error);
+  if (tel.last_error) showLiveError(tel.last_error);
 }
 
 export async function playOriginalPreset() {
   if (appState.lastAudition.inUrl) {
-    playAudioUrl(appState.lastAudition.inUrl, '正在播放：预设原声样本');
+    playAudioUrl(appState.lastAudition.inUrl, t('toast_playing_orig'));
     return;
   }
   const d = await safeInvoke('get_preset_sample_audio', { presetSample: appState.selectedPresetSample });
   if (!d.ok) {
-    showLiveError(d.error || '无法加载预设原声');
+    showLiveError(d.error || 'Failed to load preset audio');
     return;
   }
   appState.lastAudition.inUrl = d.audio_data_url;
@@ -279,7 +281,7 @@ export async function playOriginalPreset() {
   if (!appState.lastAudition.outPeaks.length) appState.lastAudition.outPeaks = d.peaks || [];
   appState.waveMode = 'audition';
   drawWaveform();
-  playAudioUrl(d.audio_data_url, '正在播放：预设原声样本');
+  playAudioUrl(d.audio_data_url, t('toast_playing_orig'));
 }
 
 export async function runQuickPresetAudition() {
@@ -317,10 +319,11 @@ export async function runQuickPresetAudition() {
     const hopMatch = (d.host_log || '').match(/avg_hop_ms=([\d.]+)/);
     const rtfStr = rtfMatch ? Number(rtfMatch[1]).toFixed(2) : '-';
     const hopStr = hopMatch ? Number(hopMatch[1]).toFixed(1) : '-';
-    document.getElementById('activeF0Result').textContent = `实测 F0: ${inF0} Hz → ${outF0} Hz · 削波 ${clip}`;
+    document.getElementById('activeF0Result').textContent = t('f0_measured', { inF0, outF0, clip });
+    const roleLabel = document.getElementById('activeRoleName').textContent;
     document.getElementById('waveCaption').textContent =
-      `试听 [${document.getElementById('activeRoleName').textContent}] · 耗时 ${hopStr} ms/帧 · RTF ${rtfStr}`;
-    playAudioUrl(d.out_audio_data_url, `正在播放：${document.getElementById('activeRoleName').textContent}`);
+      t('wave_audition_caption', { role: roleLabel, hop: hopStr, rtf: rtfStr });
+    playAudioUrl(d.out_audio_data_url, t('toast_playing_role', { name: roleLabel }));
   } finally {
     setAuditionControlsDisabled(false);
   }

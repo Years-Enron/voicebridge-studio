@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { safeInvoke, showLiveError, showToast } from './ipc.js';
 import { appState } from './state.js';
 import { stopAuditionPlayback } from './studio.js';
@@ -9,7 +10,7 @@ export function selectBackend(el) {
   const changed = nextBackend !== appState.selectedBackend;
   appState.selectedBackend = nextBackend;
   if (appState.isRunning && changed) {
-    showToast(`已选择 ${appState.selectedBackend.toUpperCase()}，请点击左侧「停止并重启」使新引擎生效`);
+    showToast(t('toast_backend_restart', { backend: appState.selectedBackend.toUpperCase() }));
   } else {
     document.getElementById('dockEngineTag').textContent = appState.selectedBackend.toUpperCase();
   }
@@ -19,10 +20,12 @@ export async function refreshDevices() {
   const data = await safeInvoke('list_devices');
   const inSel = document.getElementById('inputDevice');
   const outSel = document.getElementById('outputDevice');
-  inSel.innerHTML = '<option value="default">系统默认输入设备 (default)</option>';
-  outSel.innerHTML = '<option value="default">系统默认输出设备 (default)</option>';
+  inSel.innerHTML = `<option value="default">${t('dev_default_in')}</option>`;
+  outSel.innerHTML = `<option value="default">${t('dev_default_out')}</option>`;
   if (data.ok && Array.isArray(data.devices)) {
-    document.getElementById('platformBadge').textContent = data.platform;
+    const badge = document.getElementById('platformBadge');
+    badge.removeAttribute('data-i18n');
+    badge.textContent = data.platform;
     for (const d of data.devices) {
       const opt = document.createElement('option');
       opt.value = d.name;
@@ -77,7 +80,7 @@ export async function toggleBypass() {
 export async function sendReset() {
   if (!appState.isRunning) return;
   await safeInvoke('reset_engine');
-  showToast('已清空流式上下文与 SOLA 历史状态');
+  showToast(t('toast_reset'));
 }
 
 export async function saveCurrentConfig() {
@@ -91,7 +94,7 @@ export async function saveCurrentConfig() {
       output_device_match: document.getElementById('outputDevice').value,
     },
   });
-  showToast(data.ok ? '已保存到用户配置文件' : ('保存失败: ' + data.error));
+  showToast(data.ok ? t('toast_saved') : t('toast_save_fail', { err: data.error }));
 }
 
 export async function runBenchmark() {
@@ -101,7 +104,7 @@ export async function runBenchmark() {
   const out = document.getElementById('benchOut');
   btn.disabled = true;
   const hops = appState.selectedBackend === 'onnx' ? 30 : 120;
-  out.textContent = `正在压测 [${appState.selectedBackend}] (${hops} 帧)...`;
+  out.textContent = t('bench_running', { backend: appState.selectedBackend, hops });
   try {
     const d = await safeInvoke('run_benchmark', { backend: appState.selectedBackend, hops });
     if (!d.ok) {

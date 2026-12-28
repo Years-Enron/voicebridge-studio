@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { safeInvoke, showLiveError, showToast } from './ipc.js';
 import { appState } from './state.js';
 import { onTuneChange, playAudioUrl, setAuditionControlsDisabled, stopAuditionPlayback, switchPage } from './studio.js';
@@ -25,7 +26,7 @@ export function renderPrompter() {
   if (purp) purp.textContent = tier.purpose || '';
   const recBtn = document.getElementById('dnaRecordBtn');
   if (recBtn && !recBtn.disabled) {
-    recBtn.textContent = `🎙️ 按提词器录制声纹 (${tier.duration_sec} 秒)`;
+    recBtn.textContent = t('dna_record_btn', { sec: tier.duration_sec });
   }
   box.innerHTML = '';
   for (const seg of (tier.segments || [])) {
@@ -82,7 +83,7 @@ export async function recordAndAnalyzeVoice() {
   }
 
   btn.disabled = true;
-  btn.textContent = `🎙️ 正在按提词器录音 (${durSec} 秒)...请自然朗读`;
+  btn.textContent = t('dna_recording_btn', { sec: durSec });
   prog.style.display = 'block';
   fill.style.width = '0%';
   const t0 = Date.now();
@@ -137,7 +138,7 @@ export async function regenerateDnaVoices() {
 export async function runDnaAnalysis(sourceArg) {
   const regenBtn = document.getElementById('dnaRegenBtn');
   regenBtn.disabled = true;
-  regenBtn.textContent = '分析声纹中...';
+  regenBtn.textContent = t('dna_analyzing');
   showLiveError('');
   try {
     const d = await safeInvoke('analyze_and_generate_voices', {
@@ -160,7 +161,7 @@ export async function runDnaAnalysis(sourceArg) {
     showToast(`声纹建模完成：识别为「${d.profile.voice_class_label}」，已生成 ${appState.dnaState.voices.length} 款专属自然音色`);
   } finally {
     regenBtn.disabled = false;
-    regenBtn.textContent = '按当前偏好重算音色';
+    regenBtn.textContent = t('dna_regen');
   }
 }
 
@@ -196,17 +197,17 @@ export function renderVoiceDna() {
           <div class="vc-icon" style="background:${v.grad}">${v.icon}</div>
           <div>
             <div class="vc-name">${v.name}</div>
-            <div style="font-size:11px;color:var(--text-3);font-family:var(--mono);">音高 ${pSign}${v.pitch}st · 共振峰 ${fSign}${v.formant} · 目标 ${v.target_f0_hz} Hz</div>
+            <div style="font-size:11px;color:var(--text-3);font-family:var(--mono);">${t('dna_card_meta', { p: `${pSign}${v.pitch}`, f: `${fSign}${v.formant}`, f0: v.target_f0_hz })}</div>
           </div>
         </div>
-        <span class="dna-score">自然度 ${v.naturalness_score}</span>
+        <span class="dna-score">${t('dna_score', { score: v.naturalness_score })}</span>
       </div>
       <div class="vc-desc" style="min-height:auto;">${v.desc}</div>
       <div class="dna-reason">${v.reason}</div>
       <div class="dna-card-actions">
-        <button class="btn-play-vc" type="button" data-act="audition">▶ 用我的声音实听</button>
-        <button class="btn-sec" type="button" data-act="apply">应用到工作台</button>
-        <button class="btn-sec" type="button" data-act="export">🧬 导出专属 RVC 模型</button>
+        <button class="btn-play-vc" type="button" data-act="audition">${t('dna_btn_audition')}</button>
+        <button class="btn-sec" type="button" data-act="apply">${t('dna_btn_apply')}</button>
+        <button class="btn-sec" type="button" data-act="export">${t('dna_btn_export')}</button>
       </div>
     `;
     card.querySelector('[data-act="audition"]').addEventListener('click', (e) => auditionDnaVoice(v, e.currentTarget));
@@ -221,7 +222,7 @@ async function auditionDnaVoice(v, btn) {
   setAuditionControlsDisabled(true);
   const oldTxt = btn.textContent;
   btn.disabled = true;
-  btn.textContent = '合成试听中...';
+  btn.textContent = t('dna_btn_synth');
   try {
     const d = await safeInvoke('run_wav_audition', {
       args: {

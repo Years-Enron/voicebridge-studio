@@ -1,3 +1,4 @@
+import { applyI18nToDom, getLang, getRoleText, setLanguage, t } from './i18n.js';
 import { listenEvent, pickPathFor, safeInvoke, showLiveError } from './ipc.js';
 import { collapsePreflightPanel, renderPreflight, runPreflightCheck, togglePreflightPanel } from './preflight.js';
 import {
@@ -85,9 +86,28 @@ Object.assign(window, {
   renderPreflight,
   togglePreflightPanel,
   collapsePreflightPanel,
+  setLanguage,
+  getLang,
 });
 
+window.__ON_LANG_CHANGE__ = () => {
+  renderVoiceCards();
+  const activeRole = VOICE_ROLES.find(r => r.id === appState.selectedRoleId);
+  if (activeRole) {
+    document.getElementById('activeRoleName').textContent = getRoleText(activeRole).name;
+  }
+  if (appState.preflightReport) renderPreflight(appState.preflightReport);
+  if (appState.dnaState.profile) renderVoiceDna();
+  updateTelemetryUI({ running: appState.isRunning, bypass: appState.isBypass });
+  const recBtn = document.getElementById('dnaRecordBtn');
+  if (recBtn && !recBtn.disabled) {
+    const tier = (appState.promptCatalog.tiers || []).find(x => x.id === appState.activePromptTierId);
+    recBtn.textContent = t('dna_record_btn', { sec: tier?.duration_sec || 15 });
+  }
+};
+
 async function bootstrap() {
+  applyI18nToDom();
   renderVoiceCards();
   updateSliderLabels();
   updateDnaSliderLabels();
@@ -95,7 +115,11 @@ async function bootstrap() {
   window.addEventListener('resize', drawWaveform);
 
   const st = await safeInvoke('get_status');
-  if (st.os) document.getElementById('platformBadge').textContent = `${st.os} · ${st.arch}`;
+  if (st.os) {
+    const badge = document.getElementById('platformBadge');
+    badge.removeAttribute('data-i18n');
+    badge.textContent = `${st.os} · ${st.arch}`;
+  }
   if (st.config && st.config.tuning) {
     const savedPitch = st.config.tuning.pitch_shift_semitones ?? 9.5;
     const savedFormant = st.config.tuning.formant_shift_semitones ?? 2.5;
@@ -110,10 +134,10 @@ async function bootstrap() {
       appState.selectedRoleId = matched.id;
       document.getElementById('activeOrb').textContent = matched.icon;
       document.getElementById('activeOrb').style.background = matched.grad;
-      document.getElementById('activeRoleName').textContent = matched.name;
+      document.getElementById('activeRoleName').textContent = getRoleText(matched).name;
     } else {
       appState.selectedRoleId = '';
-      document.getElementById('activeRoleName').textContent = '已保存自定义声色';
+      document.getElementById('activeRoleName').textContent = t('saved_custom_role');
     }
     renderVoiceCards();
     updateSliderLabels();

@@ -1033,6 +1033,39 @@ async function main() {
       `green折叠=${pfTest.collapsedWhenGreen}("${pfTest.chipGreenText}"), blocked自动展开=${pfTest.expandedOnBlocked}, 修复按钮=${pfTest.hasActionBtn}, 离线试听可用=${pfTest.auditionStillEnabled}`
     );
 
+    // ---- I18N-01: Trilingual (ZH / EN / RU) live switching + zero Cyrillic overflow ----
+    const i18nTest = await cdp.evalJs(`(() => {
+      const checkLang = (lang) => {
+        window.setLanguage(lang);
+        const h2 = document.querySelector('#page-studio .page-title h2')?.textContent?.trim() || '';
+        const role0 = document.querySelector('.voice-card .vc-name')?.textContent?.trim() || '';
+        const overflow = document.documentElement.scrollWidth > window.innerWidth + 2;
+        return { lang, htmlLang: document.documentElement.lang, h2, role0, overflow };
+      };
+      const en = checkLang('en');
+      const ru = checkLang('ru');
+      const zh = checkLang('zh');
+      return { en, ru, zh };
+    })()`);
+    const i18nOk =
+      i18nTest.en.htmlLang === 'en' &&
+      i18nTest.en.h2.includes('Voice Studio') &&
+      !i18nTest.en.overflow &&
+      i18nTest.ru.htmlLang === 'ru' &&
+      i18nTest.ru.h2.includes('Студия') &&
+      !i18nTest.ru.overflow &&
+      i18nTest.zh.htmlLang === 'zh-CN' &&
+      i18nTest.zh.h2.includes('声色工作台') &&
+      !i18nTest.zh.overflow;
+    record(
+      'I18N-01',
+      'Localization/UX',
+      '软件内中文 / 英文 / 俄文三语实时切换与俄文排版零溢出',
+      i18nOk ? 'PASS' : 'FAIL',
+      'P1',
+      `EN="${i18nTest.en.h2}"/${i18nTest.en.role0}(ovf=${i18nTest.en.overflow}) | RU="${i18nTest.ru.h2}"/${i18nTest.ru.role0}(ovf=${i18nTest.ru.overflow}) | ZH="${i18nTest.zh.h2}"(ovf=${i18nTest.zh.overflow})`
+    );
+
     // ---- VIS-01: WCAG 2.1 Contrast Ratio Audit across all 3 pages ----
     const contrastIssues = await cdp.evalJs(`(() => {
       function parseRgba(str) {
