@@ -36,8 +36,9 @@ if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
   codesign --force --deep --sign - "${APP_BUNDLE}"
 fi
 codesign --verify --deep --strict "${APP_BUNDLE}"
+APP_VERSION="$(node -p "require('${ROOT_DIR}/src-tauri/tauri.conf.json').version")"
 DMG_DIR="${ROOT_DIR}/src-tauri/target/release/bundle/dmg"
-DMG_PATH="${DMG_DIR}/VoiceBridgeStudio_2.0.0_${TRIPLE%%-*}.dmg"
+DMG_PATH="${DMG_DIR}/VoiceBridgeStudio_${APP_VERSION}_${TRIPLE%%-*}.dmg"
 mkdir -p "${DMG_DIR}"
 
 # Deterministic headless DMG creation (avoids Finder AppleScript Automation timeout -1712)

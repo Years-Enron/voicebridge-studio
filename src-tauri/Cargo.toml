@@ -1,6 +1,6 @@
 [package]
 name = "voicebridge-studio"
-version = "2.0.0"
+version = "2.0.1"
 description = "VoiceBridge Studio — Real-Time Cross-Platform Voice Conversion Desktop App"
 edition = "2021"
 
