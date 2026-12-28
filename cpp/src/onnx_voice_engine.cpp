@@ -23,8 +23,6 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#elif defined(__linux__)
-#include <dlfcn.h>
 #endif
 #endif
 
@@ -34,7 +32,7 @@ namespace avb {
 
 namespace {
 
-int ReadEnvInt(const char* name, int default_val) {
+[[maybe_unused]] int ReadEnvInt(const char* name, int default_val) {
 #if defined(_WIN32)
     char* buf = nullptr;
     size_t len = 0;
@@ -52,7 +50,7 @@ int ReadEnvInt(const char* name, int default_val) {
 #endif
 }
 
-bool ReadEnvFlag(const char* name) {
+[[maybe_unused]] bool ReadEnvFlag(const char* name) {
     return ReadEnvInt(name, 0) != 0;
 }
 
@@ -71,7 +69,18 @@ std::wstring ToOrtPath(const std::string& utf8) {
 }
 
 using AppendDmlFn = OrtStatus*(ORT_API_CALL*)(OrtSessionOptions*, int);
-using AppendCudaFn = OrtStatus*(ORT_API_CALL*)(OrtSessionOptions*, int);
+
+bool TryAppendCudaViaApi(Ort::SessionOptions& opts, int device_id, std::string& out_ep_name) {
+    OrtCUDAProviderOptions cuda_opts{};
+    cuda_opts.device_id = device_id;
+    OrtStatus* st = Ort::GetApi().SessionOptionsAppendExecutionProvider_CUDA(opts, &cuda_opts);
+    if (st == nullptr) {
+        out_ep_name = "CUDA(gpu" + std::to_string(device_id) + ")";
+        return true;
+    }
+    Ort::GetApi().ReleaseStatus(st);
+    return false;
+}
 
 bool TryAppendWindowsGpuEp(Ort::SessionOptions& opts, int device_id, std::string& out_ep_name, bool& out_is_dml) {
     out_is_dml = false;
@@ -79,56 +88,35 @@ bool TryAppendWindowsGpuEp(Ort::SessionOptions& opts, int device_id, std::string
         return false;
     }
 
+    // Optional NVIDIA CUDA EP when explicitly preferred and CUDA runtime DLLs are installed.
+    if (ReadEnvFlag("AVB_ONNX_PREFER_CUDA") && TryAppendCudaViaApi(opts, device_id, out_ep_name)) {
+        return true;
+    }
+
+    // Default universal Windows GPU EP: DirectML accelerates ALL AMD Radeon (RX 5000/6000/7000/9000),
+    // NVIDIA (GTX 16xx / RTX 20/30/40/50), and Intel Arc GPUs via Direct3D 12 with zero SDK installs.
     HMODULE ort_mod = GetModuleHandleA("onnxruntime.dll");
     if (ort_mod == nullptr) {
         ort_mod = LoadLibraryA("onnxruntime.dll");
     }
-    if (ort_mod == nullptr) {
-        return false;
-    }
-
-    // Optional NVIDIA CUDA EP when explicitly preferred and CUDA runtime DLLs are installed.
-    if (ReadEnvFlag("AVB_ONNX_PREFER_CUDA")) {
-        auto append_cuda = reinterpret_cast<AppendCudaFn>(
-            GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_CUDA"));
-        if (append_cuda != nullptr) {
-            OrtStatus* st = append_cuda(opts, device_id);
+    if (ort_mod != nullptr) {
+        auto append_dml = reinterpret_cast<AppendDmlFn>(
+            GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_DML"));
+        if (append_dml != nullptr) {
+            opts.DisableMemPattern();
+            opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
+            OrtStatus* st = append_dml(opts, device_id);
             if (st == nullptr) {
-                out_ep_name = "CUDA(gpu" + std::to_string(device_id) + ")";
+                out_ep_name = "DirectML(gpu" + std::to_string(device_id) + ")";
+                out_is_dml = true;
                 return true;
             }
             Ort::GetApi().ReleaseStatus(st);
         }
     }
 
-    // Default universal Windows GPU EP: DirectML accelerates ALL AMD Radeon (RX 5000/6000/7000/9000),
-    // NVIDIA (GTX 16xx / RTX 20/30/40/50), and Intel Arc GPUs via Direct3D 12 with zero SDK installs.
-    auto append_dml = reinterpret_cast<AppendDmlFn>(
-        GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_DML"));
-    if (append_dml != nullptr) {
-        opts.DisableMemPattern();
-        opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
-        OrtStatus* st = append_dml(opts, device_id);
-        if (st == nullptr) {
-            out_ep_name = "DirectML(gpu" + std::to_string(device_id) + ")";
-            out_is_dml = true;
-            return true;
-        }
-        Ort::GetApi().ReleaseStatus(st);
-    }
-
     // Fallback to CUDA EP if DirectML was unavailable (e.g. CUDA-only onnxruntime build).
-    auto append_cuda = reinterpret_cast<AppendCudaFn>(
-        GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_CUDA"));
-    if (append_cuda != nullptr) {
-        OrtStatus* st = append_cuda(opts, device_id);
-        if (st == nullptr) {
-            out_ep_name = "CUDA(gpu" + std::to_string(device_id) + ")";
-            return true;
-        }
-        Ort::GetApi().ReleaseStatus(st);
-    }
-    return false;
+    return TryAppendCudaViaApi(opts, device_id, out_ep_name);
 }
 #else
 const std::string& ToOrtPath(const std::string& utf8) {
@@ -137,34 +125,43 @@ const std::string& ToOrtPath(const std::string& utf8) {
 #endif
 
 #if defined(__linux__)
-using AppendLinuxEpFn = OrtStatus*(ORT_API_CALL*)(OrtSessionOptions*, int);
-
 bool TryAppendLinuxGpuEp(Ort::SessionOptions& opts, int device_id, std::string& out_ep_name) {
     if (ReadEnvFlag("AVB_FORCE_CPU")) {
         return false;
     }
-    struct Candidate {
-        const char* sym;
-        const char* label;
-    };
-    // Probe NVIDIA CUDA EP first, then AMD ROCm and AMD MIGraphX EPs dynamically.
-    constexpr Candidate kCandidates[] = {
-        {"OrtSessionOptionsAppendExecutionProvider_CUDA", "CUDA"},
-        {"OrtSessionOptionsAppendExecutionProvider_ROCM", "ROCm"},
-        {"OrtSessionOptionsAppendExecutionProvider_MIGraphX", "MIGraphX"},
-    };
-    for (const auto& c : kCandidates) {
-        void* fn_ptr = dlsym(RTLD_DEFAULT, c.sym);
-        if (fn_ptr == nullptr) {
-            continue;
-        }
-        auto append_fn = reinterpret_cast<AppendLinuxEpFn>(fn_ptr);
-        OrtStatus* st = append_fn(opts, device_id);
+    const OrtApi& api = Ort::GetApi();
+    // 1. NVIDIA CUDA EP (loads libonnxruntime_providers_cuda.so when installed)
+    {
+        OrtCUDAProviderOptions cuda_opts{};
+        cuda_opts.device_id = device_id;
+        OrtStatus* st = api.SessionOptionsAppendExecutionProvider_CUDA(opts, &cuda_opts);
         if (st == nullptr) {
-            out_ep_name = std::string(c.label) + "(gpu" + std::to_string(device_id) + ")";
+            out_ep_name = "CUDA(gpu" + std::to_string(device_id) + ")";
             return true;
         }
-        Ort::GetApi().ReleaseStatus(st);
+        api.ReleaseStatus(st);
+    }
+    // 2. AMD ROCm / HIP EP (loads libonnxruntime_providers_rocm.so when installed)
+    {
+        OrtROCMProviderOptions rocm_opts{};
+        rocm_opts.device_id = device_id;
+        OrtStatus* st = api.SessionOptionsAppendExecutionProvider_ROCM(opts, &rocm_opts);
+        if (st == nullptr) {
+            out_ep_name = "ROCm(gpu" + std::to_string(device_id) + ")";
+            return true;
+        }
+        api.ReleaseStatus(st);
+    }
+    // 3. AMD MIGraphX EP (loads libonnxruntime_providers_migraphx.so when installed)
+    {
+        OrtMIGraphXProviderOptions mgx_opts{};
+        mgx_opts.device_id = device_id;
+        OrtStatus* st = api.SessionOptionsAppendExecutionProvider_MIGraphX(opts, &mgx_opts);
+        if (st == nullptr) {
+            out_ep_name = "MIGraphX(gpu" + std::to_string(device_id) + ")";
+            return true;
+        }
+        api.ReleaseStatus(st);
     }
     return false;
 }
@@ -174,7 +171,6 @@ bool TryAppendLinuxGpuEp(Ort::SessionOptions& opts, int device_id, std::string& 
 
 struct OnnxVoiceEngine::Impl {
     Ort::Env env{ORT_LOGGING_LEVEL_WARNING, "VoiceBridgeStudio"};
-    Ort::SessionOptions opts;
     std::unique_ptr<Ort::Session> content_session;
     std::unique_ptr<Ort::Session> f0_session;
     std::unique_ptr<Ort::Session> vocoder_session;

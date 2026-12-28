@@ -230,6 +230,6 @@ jobs:
               ```bash
               xattr -cr /Applications/VoiceBridgeStudio.app
               ```
-            - **Windows 11 (x64 + RTX 5070 Ti `sm_120`)**: Install the `.exe` (NSIS) or `.msi` package. For Path A noise-cancelled routing, route `Mic -> NVIDIA Broadcast -> VoiceBridge Studio -> VB-Cable`.
+            - **Windows 11 (x64 · NVIDIA GTX/RTX & AMD Radeon RX)**: Install the `.exe` (NSIS) or `.msi` package. Both AMD Radeon and NVIDIA GPUs get zero-setup **ONNX DirectML** GPU acceleration out of the box (NVIDIA RTX 20/30/40/50 can additionally enable TensorRT FP16). For Path A noise-cancelled routing, route `Mic -> NVIDIA Broadcast -> VoiceBridge Studio -> VB-Cable`.
             - **Linux (x64)**: Install `.deb` or run `.AppImage` (offline WAV audition, benchmark, and AI training work out of the box; live PipeWire capture seam is reserved in `cpp/src/linux_audio_bridge.cpp`).
           files: release-assets/*

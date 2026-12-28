@@ -1,13 +1,15 @@
 param(
     [string]$TensorRtRoot = "",
+    [ValidateSet("auto", "nvidia", "amd", "cpu")]
+    [string]$GpuVendor = "auto",
     [switch]$WithPython
 )
 
 $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
-Write-Host "[APP-WIN] Building C++20 avb_host.exe sidecar (WASAPI + ONNX Runtime + optional TensorRT sm_120)..."
-$SetupArgs = @{}
+Write-Host "[APP-WIN] Building C++20 avb_host.exe sidecar (WASAPI + ONNX DirectML [AMD/NVIDIA/Intel] + optional TensorRT)..."
+$SetupArgs = @{ "GpuVendor" = $GpuVendor }
 if ($TensorRtRoot) { $SetupArgs["TensorRtRoot"] = $TensorRtRoot }
 if ($WithPython) { $SetupArgs["WithPython"] = $true }
 & (Join-Path $RootDir "scripts\setup_windows.ps1") @SetupArgs

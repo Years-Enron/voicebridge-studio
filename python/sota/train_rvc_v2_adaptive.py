@@ -180,7 +180,7 @@ def main() -> int:
     parser.add_argument("--epochs", type=int, default=0, help="0 = auto from curated_manifest.json")
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--crop-frames", type=int, default=32, help="32 frames = 320 ms (15360 samples @ 48 kHz)")
-    parser.add_argument("--device", type=str, default="auto", choices=["auto", "cuda", "mps", "cpu"])
+    parser.add_argument("--device", type=str, default="auto", choices=["auto", "cuda", "rocm", "dml", "directml", "mps", "cpu"])
     parser.add_argument("--out-pth", type=Path, default=Path("runs/adaptive_rvc_v2.pth"))
     parser.add_argument("--export-onnx-dir", type=Path, default=None, help="Auto-export ONNX after training")
     parser.add_argument("--alignment-pt", type=Path, default=None, help="Optional alignment_adapter.pt to fuse into ONNX")
@@ -212,7 +212,7 @@ def main() -> int:
     device = _pick_device(args.device)
     print(
         f"[TRAIN-RVC] regime={regime} | freeze_enc_p={freeze_enc_p} | segments={len(seg_paths)} "
-        f"| epochs={epochs} | init_anchor_sid={init_sid} | device={device}",
+        f"| epochs={epochs} | init_anchor_sid={init_sid} | device={device} ({_describe_device(device)})",
         flush=True,
     )
 
