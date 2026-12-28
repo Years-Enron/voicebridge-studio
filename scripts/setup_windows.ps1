@@ -48,7 +48,6 @@ $EnableTrt = "OFF"
 $CmakeArgs = @(
     "-S", $RootDir,
     "-B", (Join-Path $RootDir "build"),
-    "-G", "Visual Studio 17 2022",
     "-A", "x64",
     "-DAVB_ENABLE_ONNXRUNTIME=ON",
     "-DONNXRUNTIME_ROOT=$OrtDir"
@@ -86,4 +85,8 @@ if ($WithPython) {
 $HostExe = Join-Path $RootDir "build\Release\avb_host.exe"
 Write-Host "[SETUP-WIN] Build complete (TensorRT=$EnableTrt). Active WASAPI devices:"
 & $HostExe --list-devices
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[SETUP-WIN] No active WASAPI device detected (normal on headless CI runners)."
+    $global:LASTEXITCODE = 0
+}
 Write-Host "[SETUP-WIN] Ready! Build native Windows App with: .\scripts\build_app_windows.ps1"

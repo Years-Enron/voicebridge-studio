@@ -20,7 +20,7 @@ permissions:
 jobs:
   build-macos:
     name: Build macOS (arm64 .dmg)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -35,11 +35,14 @@ jobs:
           workspaces: src-tauri -> target
 
       - name: Optional Apple Developer ID Certificate Import (when secrets provided)
-        if: ${{ secrets.APPLE_CERTIFICATE != '' }}
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
+          if [ -z "${APPLE_CERTIFICATE:-}" ]; then
+            echo "No APPLE_CERTIFICATE secret configured — using free macOS ad-hoc deep signing."
+            exit 0
+          fi
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
           CERT_PATH="$RUNNER_TEMP/certificate.p12"
           echo "$APPLE_CERTIFICATE" | base64 --decode > "$CERT_PATH"
@@ -97,7 +100,7 @@ jobs:
 
       - name: Upload unsigned Windows archive for SignPath (when configured)
         id: upload_unsigned_win
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORG_ID != '' }}
+        if: ${{ vars.SIGNPATH_ORG_ID != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: windows-unsigned-for-signpath
@@ -105,7 +108,7 @@ jobs:
           retention-days: 1
 
       - name: Optional Free SignPath Foundation OSS Authenticode Signing
-        if: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORG_ID != '' }}
+        if: ${{ vars.SIGNPATH_ORG_ID != '' }}
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}

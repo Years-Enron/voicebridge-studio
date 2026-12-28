@@ -65,5 +65,5 @@ if [[ "${WITH_PYTHON}" -eq 1 ]]; then
 fi
 
 echo "[SETUP-MAC] Build complete. Enumerating CoreAudio endpoints:"
-"${ROOT_DIR}/build/avb_host" --list-devices
+"${ROOT_DIR}/build/avb_host" --list-devices || echo "[SETUP-MAC] No active CoreAudio device detected (normal on headless CI runners)."
 echo "[SETUP-MAC] Ready! Build native macOS App with: ./scripts/build_app_mac.sh"
