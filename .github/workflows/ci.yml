@@ -125,15 +125,17 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
-      - name: Stage dummy sidecar placeholder for Tauri context check
+      - name: Stage dummy sidecar & ORT library placeholders for Tauri context check
         shell: bash
         run: |
           TRIPLE="$(rustc --print host-tuple)"
-          mkdir -p src-tauri/binaries
+          mkdir -p src-tauri/binaries third_party/onnxruntime/lib
           EXT=""
           if [[ "${RUNNER_OS}" == "Windows" ]]; then EXT=".exe"; fi
           touch "src-tauri/binaries/avb_host-${TRIPLE}${EXT}"
           chmod +x "src-tauri/binaries/avb_host-${TRIPLE}${EXT}" || true
+          touch third_party/onnxruntime/lib/libonnxruntime.1.20.1.dylib
+          touch third_party/onnxruntime/lib/onnxruntime.dll
 
       - name: Run cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri

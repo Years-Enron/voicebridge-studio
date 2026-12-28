@@ -28,10 +28,13 @@ if [[ ! -x "${ROOT_DIR}/node_modules/.bin/tauri" ]]; then
 fi
 
 echo "[APP-MAC] Building native macOS .app bundle with Tauri v2..."
+[ -z "${APPLE_SIGNING_IDENTITY:-}" ] && unset APPLE_SIGNING_IDENTITY || true
 npx tauri build --bundles app "$@"
 
 APP_BUNDLE="${ROOT_DIR}/src-tauri/target/release/bundle/macos/VoiceBridgeStudio.app"
-codesign --force --deep --sign - "${APP_BUNDLE}"
+if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
+  codesign --force --deep --sign - "${APP_BUNDLE}"
+fi
 codesign --verify --deep --strict "${APP_BUNDLE}"
 DMG_DIR="${ROOT_DIR}/src-tauri/target/release/bundle/dmg"
 DMG_PATH="${DMG_DIR}/VoiceBridgeStudio_2.0.0_${TRIPLE%%-*}.dmg"
