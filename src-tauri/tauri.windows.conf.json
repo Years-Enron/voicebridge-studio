@@ -1,7 +1,8 @@
 {
   "bundle": {
     "resources": {
-      "../third_party/onnxruntime/lib/onnxruntime.dll": "onnxruntime.dll"
+      "../third_party/onnxruntime/lib/onnxruntime.dll": "onnxruntime.dll",
+      "../third_party/onnxruntime/lib/DirectML.dll": "DirectML.dll"
     }
   }
 }

@@ -34,7 +34,7 @@ public:
         std::string& out_error) override;
     void UpdateTuning(const AnimeVoiceTuning& tuning) override;
     void Reset() override;
-    std::string BackendName() const override { return "ONNXRuntime-CrossPlatform"; }
+    std::string BackendName() const override;
 
 private:
     struct Impl;

@@ -275,11 +275,11 @@
             </button>
             <button class="engine-pill" data-backend="onnx" onclick="selectBackend(this)">
               ONNX 神经引擎
-              <small>Mac CoreML / 跨平台自训</small>
+              <small>AMD/NVIDIA DirectML · ROCm · Mac</small>
             </button>
             <button class="engine-pill" data-backend="tensorrt" onclick="selectBackend(this)">
               TensorRT FP16
-              <small>Windows RTX 5070 Ti sm_120</small>
+              <small>NVIDIA RTX 20/30/40/50 极速</small>
             </button>
             <button class="engine-pill" data-backend="passthrough" onclick="selectBackend(this)">
               干声环回测试
@@ -415,9 +415,10 @@
             <div>
               <label class="fld" for="trainDevice">训练加速设备</label>
               <select id="trainDevice">
-                <option value="auto">auto（自动选 CUDA / Apple MPS）</option>
+                <option value="auto">auto（自动选 NVIDIA CUDA / AMD ROCm·DirectML / Mac MPS）</option>
+                <option value="cuda">cuda（NVIDIA RTX 全系 / Linux AMD ROCm）</option>
+                <option value="dml">dml（Windows AMD Radeon / DirectML GPU）</option>
                 <option value="mps">mps（Mac Apple Silicon）</option>
-                <option value="cuda">cuda（Windows RTX 5070 Ti）</option>
                 <option value="cpu">cpu</option>
               </select>
             </div>
@@ -438,7 +439,7 @@
         </div>
 
         <div class="card">
-          <div class="card-title"><span>步骤 3B：现成 RVC v2 <code>.pth</code> 直接融合导出 & RTX 5070 Ti 编译</span></div>
+          <div class="card-title"><span>步骤 3B：现成 RVC v2 <code>.pth</code> 直接融合导出 & NVIDIA RTX TensorRT 编译</span></div>
           <div class="grid-2">
             <div>
               <label class="fld" for="rvcPthPath">已有 RVC v2 48 kHz 模型路径（.pth）</label>
@@ -457,14 +458,14 @@
             <input type="text" id="onnxOutDir" value="models/sota_rvc_onnx" />
             <button type="button" class="btn-browse" onclick="pickPathFor('onnxOutDir','dir','选择 ONNX 导出目录')">浏览...</button>
           </div>
-          <label class="fld" for="trtOutDir">TensorRT sm_120 输出目录（Windows RTX 5070 Ti）</label>
+          <label class="fld" for="trtOutDir">TensorRT 输出目录（NVIDIA RTX 20/30/40/50 全系）</label>
           <div class="path-row">
             <input type="text" id="trtOutDir" value="models/sota_rvc_sm120" />
             <button type="button" class="btn-browse" onclick="pickPathFor('trtOutDir','dir','选择 TensorRT 输出目录')">浏览...</button>
           </div>
           <div class="btn-row">
             <button class="btn-primary" onclick="startJob('export_rvc_v2')">导出 ONNX（自动融合特征适配器）</button>
-            <button class="btn-sec" onclick="startJob('export_trt')">编译 RTX 5070 Ti FP16</button>
+            <button class="btn-sec" onclick="startJob('export_trt')">编译 NVIDIA TensorRT FP16</button>
             <button class="btn-sec" onclick="stopJob()">中止任务</button>
           </div>
         </div>

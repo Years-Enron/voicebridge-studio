@@ -80,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-latest, ubuntu-24.04]
+        os: [macos-latest, windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -106,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-latest, ubuntu-24.04]
+        os: [macos-latest, windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -136,6 +136,7 @@ jobs:
           chmod +x "src-tauri/binaries/avb_host-${TRIPLE}${EXT}" || true
           touch third_party/onnxruntime/lib/libonnxruntime.1.20.1.dylib
           touch third_party/onnxruntime/lib/onnxruntime.dll
+          touch third_party/onnxruntime/lib/DirectML.dll
 
       - name: Run cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri

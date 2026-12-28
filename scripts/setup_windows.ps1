@@ -1,12 +1,17 @@
 param(
     [string]$TensorRtRoot = "",
+    [ValidateSet("auto", "nvidia", "amd", "cpu")]
+    [string]$GpuVendor = "auto",
     [switch]$WithPython
 )
 
 $ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $OrtVersion = "1.20.1"
+$DmlVersion = "1.15.2"
 $OrtDir = Join-Path $RootDir "third_party\onnxruntime"
+$OrtInc = Join-Path $OrtDir "include"
+$OrtLib = Join-Path $OrtDir "lib"
 
 Write-Host "[SETUP-WIN] Root: $RootDir"
 
@@ -14,25 +19,36 @@ if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
     throw "cmake not found in PATH. Install CMake >= 3.22 or Visual Studio CMake tools."
 }
 
-# 1. Fetch official Microsoft ONNX Runtime Win-x64 into third_party\onnxruntime
-if (-not (Test-Path (Join-Path $OrtDir "include\onnxruntime_cxx_api.h"))) {
-    $OrtPkg = "onnxruntime-win-x64-$OrtVersion"
-    $OrtUrl = "https://github.com/microsoft/onnxruntime/releases/download/v$OrtVersion/$OrtPkg.zip"
+# 1. Fetch official Microsoft ONNX Runtime DirectML (win-x64) + DirectML.dll
+#    Supports ALL common AMD Radeon (RX 5000/6000/7000/9000), NVIDIA (GTX 16xx / RTX 20/30/40/50), and Intel Arc GPUs out of the box!
+if (-not (Test-Path (Join-Path $OrtInc "onnxruntime_cxx_api.h")) -or -not (Test-Path (Join-Path $OrtLib "DirectML.dll"))) {
     $ThirdParty = Join-Path $RootDir "third_party"
-    $TmpZip = Join-Path $ThirdParty "$OrtPkg.zip"
-    New-Item -ItemType Directory -Force -Path $ThirdParty | Out-Null
-    Write-Host "[SETUP-WIN] Downloading official ONNX Runtime ($OrtPkg)..."
-    Invoke-WebRequest -Uri $OrtUrl -OutFile $TmpZip -UseBasicParsing
-    Expand-Archive -Path $TmpZip -DestinationPath $ThirdParty -Force
-    if (Test-Path $OrtDir) { Remove-Item -Recurse -Force $OrtDir }
-    Move-Item (Join-Path $ThirdParty $OrtPkg) $OrtDir
-    Remove-Item -Force $TmpZip
-    Write-Host "[SETUP-WIN] Installed ONNX Runtime to $OrtDir"
+    New-Item -ItemType Directory -Force -Path $ThirdParty, $OrtInc, $OrtLib | Out-Null
+
+    $OrtNupkg = Join-Path $ThirdParty "ort-dml-$OrtVersion.zip"
+    $OrtExtract = Join-Path $ThirdParty "ort-dml-extract"
+    Write-Host "[SETUP-WIN] Downloading Microsoft.ML.OnnxRuntime.DirectML $OrtVersion (AMD + NVIDIA + Intel GPU)..."
+    Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime.DirectML/$OrtVersion" -OutFile $OrtNupkg -UseBasicParsing
+    if (Test-Path $OrtExtract) { Remove-Item -Recurse -Force $OrtExtract }
+    Expand-Archive -Path $OrtNupkg -DestinationPath $OrtExtract -Force
+    Copy-Item -Force -Recurse (Join-Path $OrtExtract "build\native\include\*") $OrtInc
+    Copy-Item -Force (Join-Path $OrtExtract "runtimes\win-x64\native\*") $OrtLib
+    Remove-Item -Recurse -Force $OrtExtract, $OrtNupkg
+
+    $DmlNupkg = Join-Path $ThirdParty "directml-$DmlVersion.zip"
+    $DmlExtract = Join-Path $ThirdParty "directml-extract"
+    Write-Host "[SETUP-WIN] Downloading Microsoft.AI.DirectML $DmlVersion..."
+    Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.AI.DirectML/$DmlVersion" -OutFile $DmlNupkg -UseBasicParsing
+    if (Test-Path $DmlExtract) { Remove-Item -Recurse -Force $DmlExtract }
+    Expand-Archive -Path $DmlNupkg -DestinationPath $DmlExtract -Force
+    Copy-Item -Force (Join-Path $DmlExtract "bin\x64-win\DirectML.dll") (Join-Path $OrtLib "DirectML.dll")
+    Remove-Item -Recurse -Force $DmlExtract, $DmlNupkg
+    Write-Host "[SETUP-WIN] Installed ONNX Runtime DirectML + DirectML.dll to $OrtDir"
 } else {
-    Write-Host "[SETUP-WIN] Reusing existing ONNX Runtime in $OrtDir"
+    Write-Host "[SETUP-WIN] Reusing existing ONNX Runtime DirectML in $OrtDir"
 }
 
-# 2. Auto-detect TensorRT 10.8+ (RTX 5070 Ti sm_120) if not explicitly passed
+# 2. Auto-detect optional NVIDIA TensorRT 10.8+ (for NVIDIA RTX 20/30/40/50 ultra-low-latency FP16)
 if (-not $TensorRtRoot) {
     if ($env:TENSORRT_ROOT -and (Test-Path $env:TENSORRT_ROOT)) {
         $TensorRtRoot = $env:TENSORRT_ROOT
@@ -54,12 +70,12 @@ $CmakeArgs = @(
 )
 
 if ($TensorRtRoot -and (Test-Path (Join-Path $TensorRtRoot "include\NvInfer.h"))) {
-    Write-Host "[SETUP-WIN] Detected TensorRT SDK at $TensorRtRoot -> enabling RTX 5070 Ti TensorRT backend."
+    Write-Host "[SETUP-WIN] Detected NVIDIA TensorRT SDK at $TensorRtRoot -> enabling TensorRT FP16 alongside DirectML."
     $EnableTrt = "ON"
     $CmakeArgs += "-DAVB_ENABLE_TENSORRT=ON"
     $CmakeArgs += "-DTENSORRT_ROOT=$TensorRtRoot"
 } else {
-    Write-Host "[SETUP-WIN] TensorRT SDK not found; building with WASAPI + ONNX Runtime + AnimeDSP (pass -TensorRtRoot to enable TensorRT)."
+    Write-Host "[SETUP-WIN] Building with WASAPI + ONNX Runtime DirectML (AMD + NVIDIA + Intel GPU) + AnimeDSP."
     $CmakeArgs += "-DAVB_ENABLE_TENSORRT=OFF"
 }
 
@@ -76,14 +92,40 @@ if ($WithPython) {
     $Pip = Join-Path $VenvDir "Scripts\pip.exe"
     $Py = Join-Path $VenvDir "Scripts\python.exe"
     & $Pip install --upgrade pip
-    Write-Host "[SETUP-WIN] Installing PyTorch >= 2.7 (CUDA 12.8 cu128 for RTX 5070 Ti sm_120)..."
-    & $Pip install --index-url https://download.pytorch.org/whl/cu128 "torch>=2.7.0" "torchaudio>=2.7.0"
-    & $Pip install -r (Join-Path $RootDir "python\requirements_rtx5070ti.txt")
-    & $Py (Join-Path $RootDir "python\check_env_5070ti.py")
+
+    $GpuNames = ""
+    try {
+        $GpuNames = ((Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join " ").ToLower()
+    } catch {}
+
+    $ResolvedVendor = $GpuVendor
+    if ($ResolvedVendor -eq "auto") {
+        if ($GpuNames -match "nvidia") { $ResolvedVendor = "nvidia" }
+        elseif ($GpuNames -match "amd|radeon") { $ResolvedVendor = "amd" }
+        else { $ResolvedVendor = "cpu" }
+    }
+
+    if ($ResolvedVendor -eq "nvidia") {
+        if ($GpuNames -match "50[6789]0|blackwell") {
+            Write-Host "[SETUP-WIN] Detected NVIDIA RTX 50 series -> installing PyTorch CUDA 12.8 (cu128)..."
+            & $Pip install --index-url https://download.pytorch.org/whl/cu128 "torch>=2.7.0" "torchaudio>=2.7.0"
+        } else {
+            Write-Host "[SETUP-WIN] Detected NVIDIA GPU -> installing PyTorch CUDA 12.4 (cu124, RTX 20/30/40 & GTX 16xx)..."
+            & $Pip install --index-url https://download.pytorch.org/whl/cu124 "torch>=2.5.0" "torchaudio>=2.5.0"
+        }
+        & $Pip install -r (Join-Path $RootDir "python\requirements_rtx5070ti.txt")
+    } elseif ($ResolvedVendor -eq "amd") {
+        Write-Host "[SETUP-WIN] Detected AMD Radeon GPU -> installing torch-directml + onnxruntime-directml..."
+        & $Pip install -r (Join-Path $RootDir "python\requirements_windows_amd.txt")
+    } else {
+        Write-Host "[SETUP-WIN] Installing CPU + DirectML Python stack..."
+        & $Pip install -r (Join-Path $RootDir "python\requirements_windows_amd.txt")
+    }
+    & $Py (Join-Path $RootDir "python\check_env_gpu.py")
 }
 
 $HostExe = Join-Path $RootDir "build\Release\avb_host.exe"
-Write-Host "[SETUP-WIN] Build complete (TensorRT=$EnableTrt). Active WASAPI devices:"
+Write-Host "[SETUP-WIN] Build complete (DirectML=ON, TensorRT=$EnableTrt). Active WASAPI devices:"
 & $HostExe --list-devices
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[SETUP-WIN] No active WASAPI device detected (normal on headless CI runners)."

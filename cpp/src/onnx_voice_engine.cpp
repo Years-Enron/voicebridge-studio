@@ -2,6 +2,7 @@
 #include "avb/config_loader.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <future>
@@ -22,6 +23,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__linux__)
+#include <dlfcn.h>
 #endif
 #endif
 
@@ -30,6 +33,28 @@ namespace avb {
 #if defined(AVB_ENABLE_ONNXRUNTIME)
 
 namespace {
+
+int ReadEnvInt(const char* name, int default_val) {
+#if defined(_WIN32)
+    char* buf = nullptr;
+    size_t len = 0;
+    if (_dupenv_s(&buf, &len, name) == 0 && buf != nullptr) {
+        const int val = std::atoi(buf);
+        std::free(buf);
+        return val;
+    }
+    return default_val;
+#else
+    if (const char* v = std::getenv(name); v != nullptr && v[0] != '\0') {
+        return std::atoi(v);
+    }
+    return default_val;
+#endif
+}
+
+bool ReadEnvFlag(const char* name) {
+    return ReadEnvInt(name, 0) != 0;
+}
 
 #if defined(_WIN32)
 std::wstring ToOrtPath(const std::string& utf8) {
@@ -44,9 +69,104 @@ std::wstring ToOrtPath(const std::string& utf8) {
     MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, out.data(), needed);
     return out;
 }
+
+using AppendDmlFn = OrtStatus*(ORT_API_CALL*)(OrtSessionOptions*, int);
+using AppendCudaFn = OrtStatus*(ORT_API_CALL*)(OrtSessionOptions*, int);
+
+bool TryAppendWindowsGpuEp(Ort::SessionOptions& opts, int device_id, std::string& out_ep_name, bool& out_is_dml) {
+    out_is_dml = false;
+    if (ReadEnvFlag("AVB_FORCE_CPU")) {
+        return false;
+    }
+
+    HMODULE ort_mod = GetModuleHandleA("onnxruntime.dll");
+    if (ort_mod == nullptr) {
+        ort_mod = LoadLibraryA("onnxruntime.dll");
+    }
+    if (ort_mod == nullptr) {
+        return false;
+    }
+
+    // Optional NVIDIA CUDA EP when explicitly preferred and CUDA runtime DLLs are installed.
+    if (ReadEnvFlag("AVB_ONNX_PREFER_CUDA")) {
+        auto append_cuda = reinterpret_cast<AppendCudaFn>(
+            GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_CUDA"));
+        if (append_cuda != nullptr) {
+            OrtStatus* st = append_cuda(opts, device_id);
+            if (st == nullptr) {
+                out_ep_name = "CUDA(gpu" + std::to_string(device_id) + ")";
+                return true;
+            }
+            Ort::GetApi().ReleaseStatus(st);
+        }
+    }
+
+    // Default universal Windows GPU EP: DirectML accelerates ALL AMD Radeon (RX 5000/6000/7000/9000),
+    // NVIDIA (GTX 16xx / RTX 20/30/40/50), and Intel Arc GPUs via Direct3D 12 with zero SDK installs.
+    auto append_dml = reinterpret_cast<AppendDmlFn>(
+        GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_DML"));
+    if (append_dml != nullptr) {
+        opts.DisableMemPattern();
+        opts.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
+        OrtStatus* st = append_dml(opts, device_id);
+        if (st == nullptr) {
+            out_ep_name = "DirectML(gpu" + std::to_string(device_id) + ")";
+            out_is_dml = true;
+            return true;
+        }
+        Ort::GetApi().ReleaseStatus(st);
+    }
+
+    // Fallback to CUDA EP if DirectML was unavailable (e.g. CUDA-only onnxruntime build).
+    auto append_cuda = reinterpret_cast<AppendCudaFn>(
+        GetProcAddress(ort_mod, "OrtSessionOptionsAppendExecutionProvider_CUDA"));
+    if (append_cuda != nullptr) {
+        OrtStatus* st = append_cuda(opts, device_id);
+        if (st == nullptr) {
+            out_ep_name = "CUDA(gpu" + std::to_string(device_id) + ")";
+            return true;
+        }
+        Ort::GetApi().ReleaseStatus(st);
+    }
+    return false;
+}
 #else
 const std::string& ToOrtPath(const std::string& utf8) {
     return utf8;
+}
+#endif
+
+#if defined(__linux__)
+using AppendLinuxEpFn = OrtStatus*(ORT_API_CALL*)(OrtSessionOptions*, int);
+
+bool TryAppendLinuxGpuEp(Ort::SessionOptions& opts, int device_id, std::string& out_ep_name) {
+    if (ReadEnvFlag("AVB_FORCE_CPU")) {
+        return false;
+    }
+    struct Candidate {
+        const char* sym;
+        const char* label;
+    };
+    // Probe NVIDIA CUDA EP first, then AMD ROCm and AMD MIGraphX EPs dynamically.
+    constexpr Candidate kCandidates[] = {
+        {"OrtSessionOptionsAppendExecutionProvider_CUDA", "CUDA"},
+        {"OrtSessionOptionsAppendExecutionProvider_ROCM", "ROCm"},
+        {"OrtSessionOptionsAppendExecutionProvider_MIGraphX", "MIGraphX"},
+    };
+    for (const auto& c : kCandidates) {
+        void* fn_ptr = dlsym(RTLD_DEFAULT, c.sym);
+        if (fn_ptr == nullptr) {
+            continue;
+        }
+        auto append_fn = reinterpret_cast<AppendLinuxEpFn>(fn_ptr);
+        OrtStatus* st = append_fn(opts, device_id);
+        if (st == nullptr) {
+            out_ep_name = std::string(c.label) + "(gpu" + std::to_string(device_id) + ")";
+            return true;
+        }
+        Ort::GetApi().ReleaseStatus(st);
+    }
+    return false;
 }
 #endif
 
@@ -62,6 +182,7 @@ struct OnnxVoiceEngine::Impl {
     VoiceProfileConfig cfg{};
     AnimePitchMapper pitch_mapper{AnimeVoiceTuning{}};
     std::string active_provider = "CPU";
+    bool serialize_front_sessions = false;
     bool loaded = false;
 
     // Pre-allocated staging buffers (zero runtime heap allocations in RunWindow)
@@ -87,11 +208,51 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
         return false;
     }
 
+    const int gpu_device_id = std::max(0, ReadEnvInt("AVB_GPU_DEVICE_ID", 0));
+    bool any_dml = false;
+
     const auto create_one = [&](const std::string& path, bool prefer_coreml, int threads, std::string& used_ep, std::string& err)
         -> std::unique_ptr<Ort::Session> {
         const auto ort_path = ToOrtPath(path);
-#if defined(__APPLE__) && defined(AVB_HAS_COREML_HEADER)
-        if (prefer_coreml) {
+#if defined(_WIN32)
+        (void)prefer_coreml;
+        try {
+            Ort::SessionOptions gpu_opts;
+            gpu_opts.SetIntraOpNumThreads(threads);
+            gpu_opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+            std::string ep_label;
+            bool is_dml = false;
+            if (TryAppendWindowsGpuEp(gpu_opts, gpu_device_id, ep_label, is_dml)) {
+                auto sess = std::make_unique<Ort::Session>(impl_->env, ort_path.c_str(), gpu_opts);
+                used_ep = ep_label;
+                if (is_dml) {
+                    any_dml = true;
+                }
+                return sess;
+            }
+        } catch (const std::exception& ex) {
+            std::cerr << "[WARN] Windows GPU EP load failed for " << path << " (" << ex.what()
+                      << "); falling back to FP32 CPU.\n";
+        }
+#elif defined(__linux__)
+        (void)prefer_coreml;
+        try {
+            Ort::SessionOptions gpu_opts;
+            gpu_opts.SetIntraOpNumThreads(threads);
+            gpu_opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+            std::string ep_label;
+            if (TryAppendLinuxGpuEp(gpu_opts, gpu_device_id, ep_label)) {
+                auto sess = std::make_unique<Ort::Session>(impl_->env, ort_path.c_str(), gpu_opts);
+                used_ep = ep_label;
+                return sess;
+            }
+        } catch (const std::exception& ex) {
+            std::cerr << "[WARN] Linux GPU EP load failed for " << path << " (" << ex.what()
+                      << "); falling back to FP32 CPU.\n";
+        }
+#elif defined(__APPLE__) && defined(AVB_HAS_COREML_HEADER)
+        (void)gpu_device_id;
+        if (prefer_coreml && !ReadEnvFlag("AVB_FORCE_CPU")) {
             try {
                 Ort::SessionOptions coreml_opts;
                 coreml_opts.SetIntraOpNumThreads(4);
@@ -110,6 +271,7 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
         }
 #else
         (void)prefer_coreml;
+        (void)gpu_device_id;
 #endif
         try {
             Ort::SessionOptions cpu_opts;
@@ -126,7 +288,7 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
 
     const unsigned hw_threads = std::thread::hardware_concurrency();
     const int voc_threads = std::clamp<int>(hw_threads > 0 ? static_cast<int>(hw_threads) : 4, 4, 8);
-    // ContentVec and RMVPE execute concurrently, so split threads cleanly to avoid oversubscription.
+    // ContentVec and RMVPE execute concurrently on CPU, so split threads cleanly to avoid oversubscription.
     const int front_threads = std::max(2, voc_threads / 2);
 
     const auto file_size_bytes = [](const std::string& p) -> uint64_t {
@@ -136,9 +298,7 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
     };
 
     // On Apple Silicon, compact self-trained models (<= 45 MB) benefit from CoreML, whereas
-    // full SOTA RVC v2 graphs (> 45 MB: ContentVec-768, full RMVPE, 48 kHz HiFi-GAN) either
-    // fragment into 40-97 slow partitions or suffer CoreML FP16 numerical underflow in RMVPE.
-    // Running > 45 MB models on multi-threaded FP32 Apple Silicon CPU is both bit-exact and faster.
+    // full SOTA RVC v2 graphs (> 45 MB) suffer CoreML FP16 underflow in RMVPE and partition overhead.
     constexpr uint64_t kCoremlPartitionThresholdBytes = 45ULL * 1024ULL * 1024ULL;
     const bool content_coreml = file_size_bytes(*config.models.content_encoder_engine) <= kCoremlPartitionThresholdBytes;
     const bool f0_coreml = file_size_bytes(*config.models.f0_extractor_engine) <= kCoremlPartitionThresholdBytes;
@@ -164,6 +324,9 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
         return false;
     }
 
+    // DirectML uses a single D3D12 command queue per device; serialize ContentVec + RMVPE on DML
+    // to prevent driver-level queue contention on AMD Radeon & NVIDIA WDDM drivers.
+    impl_->serialize_front_sessions = any_dml;
     impl_->active_provider = "content=" + ep_content + ",f0=" + ep_f0 + ",voc=" + ep_voc;
 
     const size_t total_window_16k =
@@ -210,16 +373,24 @@ bool OnnxVoiceEngine::RunWindow(
         const char* out_feat_names[] = {"feats"};
         const char* out_f0_names[] = {"f0_hz"};
 
-        // Run RMVPE (CoreML/ANE) and ContentVec (CPU/NEON) concurrently on the same read-only 16 kHz tensor.
-        auto f0_future = std::async(std::launch::async, [&]() {
-            Ort::Value f0_audio_tensor = Ort::Value::CreateTensor<float>(
-                mem, impl_->audio_16k_staging.data(), impl_->audio_16k_staging.size(), audio_shape, 2);
-            return impl_->f0_session->Run(
-                Ort::RunOptions{nullptr}, in_audio_names, &f0_audio_tensor, 1, out_f0_names, 1);
-        });
-        auto feat_outs = impl_->content_session->Run(
-            Ort::RunOptions{nullptr}, in_audio_names, &audio_tensor, 1, out_feat_names, 1);
-        auto f0_outs = f0_future.get();
+        std::vector<Ort::Value> feat_outs;
+        std::vector<Ort::Value> f0_outs;
+        if (impl_->serialize_front_sessions) {
+            feat_outs = impl_->content_session->Run(
+                Ort::RunOptions{nullptr}, in_audio_names, &audio_tensor, 1, out_feat_names, 1);
+            f0_outs = impl_->f0_session->Run(
+                Ort::RunOptions{nullptr}, in_audio_names, &audio_tensor, 1, out_f0_names, 1);
+        } else {
+            auto f0_future = std::async(std::launch::async, [&]() {
+                Ort::Value f0_audio_tensor = Ort::Value::CreateTensor<float>(
+                    mem, impl_->audio_16k_staging.data(), impl_->audio_16k_staging.size(), audio_shape, 2);
+                return impl_->f0_session->Run(
+                    Ort::RunOptions{nullptr}, in_audio_names, &f0_audio_tensor, 1, out_f0_names, 1);
+            });
+            feat_outs = impl_->content_session->Run(
+                Ort::RunOptions{nullptr}, in_audio_names, &audio_tensor, 1, out_feat_names, 1);
+            f0_outs = f0_future.get();
+        }
 
         const size_t f0_len = f0_outs[0].GetTensorTypeAndShapeInfo().GetElementCount();
         if (impl_->f0_mapped_staging.size() < f0_len) {
@@ -228,64 +399,43 @@ bool OnnxVoiceEngine::RunWindow(
         const float* f0_raw = f0_outs[0].GetTensorData<float>();
         impl_->pitch_mapper.TransformF0(f0_raw, impl_->f0_mapped_staging.data(), f0_len);
 
-        // Apply RVC v2 voiceless consonant protection (protect_voiceless in [0.0, 0.5]):
-        // Dampens synthetic feature drift on unvoiced frames (f0 == 0: s/sh/t/k/breaths)
-        // so breathing and crisp consonants stay natural instead of robotic.
-        const float protect = impl_->cfg.tuning.protect_voiceless;
-        if (protect < 0.5f && feat_outs[0].IsTensor()) {
-            auto feat_shape = feat_outs[0].GetTensorTypeAndShapeInfo().GetShape();
-            if (feat_shape.size() == 3 && static_cast<size_t>(feat_shape[1]) == f0_len) {
-                const size_t feat_dim = static_cast<size_t>(feat_shape[2]);
-                float* feat_data = feat_outs[0].GetTensorMutableData<float>();
-                const float uv_scale = 0.5f + protect; // 0.33 -> 0.83 retention on unvoiced consonants
-                for (size_t t = 0; t < f0_len; ++t) {
-                    if (impl_->f0_mapped_staging[t] <= 0.0f) {
-                        float* row = feat_data + t * feat_dim;
-                        for (size_t c = 0; c < feat_dim; ++c) {
-                            row[c] *= uv_scale;
-                        }
-                    }
-                }
-            }
-        }
-
         const int64_t f0_shape[2] = {1, static_cast<int64_t>(f0_len)};
-        Ort::Value f0_tensor = Ort::Value::CreateTensor<float>(
+        Ort::Value f0_mapped_tensor = Ort::Value::CreateTensor<float>(
             mem, impl_->f0_mapped_staging.data(), f0_len, f0_shape, 2);
 
-        float formant = impl_->cfg.tuning.formant_shift_semitones;
+        float formant_val = impl_->cfg.tuning.formant_shift_semitones;
         const int64_t formant_shape[1] = {1};
         Ort::Value formant_tensor = Ort::Value::CreateTensor<float>(
-            mem, &formant, 1, formant_shape, 1);
+            mem, &formant_val, 1, formant_shape, 1);
 
         const char* voc_in_names[] = {"feats", "f0_hz", "formant_shift"};
         const char* voc_out_names[] = {"audio_48k"};
-        Ort::Value voc_inputs[3] = {
-            std::move(feat_outs[0]),
-            std::move(f0_tensor),
-            std::move(formant_tensor)};
+        std::vector<Ort::Value> voc_inputs;
+        voc_inputs.reserve(3);
+        voc_inputs.push_back(std::move(feat_outs[0]));
+        voc_inputs.push_back(std::move(f0_mapped_tensor));
+        voc_inputs.push_back(std::move(formant_tensor));
 
         auto voc_outs = impl_->vocoder_session->Run(
-            Ort::RunOptions{nullptr}, voc_in_names, voc_inputs, 3, voc_out_names, 1);
+            Ort::RunOptions{nullptr}, voc_in_names, voc_inputs.data(), voc_inputs.size(), voc_out_names, 1);
 
         const size_t total_out = voc_outs[0].GetTensorTypeAndShapeInfo().GetElementCount();
         if (total_out < out_candidate_len) {
-            out_error = "ONNX vocoder output shorter than SOLA candidate length";
+            out_error = "ONNX vocoder output smaller than SOLA candidate length";
             return false;
         }
-        const float* out_ptr = voc_outs[0].GetTensorData<float>();
-        // Extract SOLA candidate BEFORE the right-hand lookahead tail to avoid neural boundary artifacts.
+        const float* voc_ptr = voc_outs[0].GetTensorData<float>();
         const size_t lookahead = impl_->cfg.streaming.lookahead_samples;
-        const size_t offset = (total_out >= out_candidate_len + lookahead)
-                                  ? (total_out - lookahead - out_candidate_len)
-                                  : (total_out - out_candidate_len);
-        std::memcpy(
-            out_candidate_48k,
-            out_ptr + offset,
-            out_candidate_len * sizeof(float));
+        const size_t start = (total_out >= out_candidate_len + lookahead)
+                                 ? (total_out - lookahead - out_candidate_len)
+                                 : (total_out - out_candidate_len);
+        std::memcpy(out_candidate_48k, voc_ptr + start, out_candidate_len * sizeof(float));
         return true;
-    } catch (const std::exception& ex) {
+    } catch (const Ort::Exception& ex) {
         out_error = std::string("ONNX Runtime inference error: ") + ex.what();
+        return false;
+    } catch (const std::exception& ex) {
+        out_error = std::string("ONNX engine exception: ") + ex.what();
         return false;
     }
 }
@@ -299,29 +449,41 @@ void OnnxVoiceEngine::Reset() {
     impl_->pitch_mapper.Reset();
 }
 
+std::string OnnxVoiceEngine::BackendName() const {
+    return "ONNXRuntime[" + impl_->active_provider + "]";
+}
+
 #else
 
 struct OnnxVoiceEngine::Impl {};
-
 OnnxVoiceEngine::OnnxVoiceEngine() : impl_(std::make_unique<Impl>()) {}
 OnnxVoiceEngine::~OnnxVoiceEngine() = default;
 
-bool OnnxVoiceEngine::Load(const VoiceProfileConfig&, std::string& out_error) {
+bool OnnxVoiceEngine::Load(const VoiceProfileConfig& /*config*/, std::string& out_error) {
     out_error =
-        "This binary was compiled without ONNX Runtime (-DAVB_ENABLE_ONNXRUNTIME=OFF). "
-        "Run scripts/setup_mac.sh or scripts/setup_windows.ps1 to enable ONNX Runtime, "
-        "or use --dsp-anime for zero-dependency real-time auditioning.";
+        "avb_host was built without ONNX Runtime (AVB_ENABLE_ONNXRUNTIME=OFF). "
+        "Run ./scripts/setup_mac.sh or scripts\\setup_windows.ps1 to enable ONNX Runtime (DirectML/CUDA/ROCm/CoreML).";
     return false;
 }
 
 bool OnnxVoiceEngine::RunWindow(
-    const float*, size_t, const float*, size_t, float*, size_t, std::string& out_error) {
-    out_error = "ONNX Runtime backend is disabled in this build.";
+    const float* /*input_window_48k*/,
+    size_t /*input_window_len*/,
+    const float* /*input_window_16k*/,
+    size_t /*input_window_16k_len*/,
+    float* /*out_candidate_48k*/,
+    size_t /*out_candidate_len*/,
+    std::string& out_error) {
+    out_error = "ONNX Runtime backend not compiled into this binary";
     return false;
 }
 
-void OnnxVoiceEngine::UpdateTuning(const AnimeVoiceTuning&) {}
+void OnnxVoiceEngine::UpdateTuning(const AnimeVoiceTuning& /*tuning*/) {}
 void OnnxVoiceEngine::Reset() {}
+
+std::string OnnxVoiceEngine::BackendName() const {
+    return "ONNXRuntime-Disabled";
+}
 
 #endif
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compile fixed-shape streaming ONNX voice conversion models into TensorRT FP16 .engine files
-specifically targeting RTX 5070 Ti (Blackwell sm_120) and matching cpp/src/trt_voice_engine.cpp.
+for NVIDIA RTX GPUs (RTX 20/30/40/50 series: sm_75, sm_86, sm_89, sm_120) matching cpp/src/trt_voice_engine.cpp.
 
 Expected tensor contracts (fixed shapes for zero-allocation low-latency inference):
   1. content_encoder.onnx: input  "audio_16k" [1, T16] -> output "feats" [1, F, 768]
@@ -75,9 +75,14 @@ def main() -> int:
     args = parser.parse_args()
 
     sm = detect_gpu_sm()
-    print(f"[EXPORT] Detected GPU compute capability: {sm}")
-    if sm != "sm_120":
-        print(f"[WARN] Expected RTX 5070 Ti (sm_120), detected {sm}. Engines are hardware-bound to the build GPU.")
+    gpu_name = "NVIDIA GPU"
+    try:
+        import torch  # type: ignore
+        if torch.cuda.is_available():
+            gpu_name = torch.cuda.get_device_name(0)
+    except Exception:
+        pass
+    print(f"[EXPORT] Detected GPU: {gpu_name} ({sm}) — TensorRT engine is compiled natively for this SM.")
 
     fp16 = not args.fp32
     content_eng = args.out_dir / f"content_encoder_{sm}.engine"
@@ -85,6 +90,8 @@ def main() -> int:
     vocoder_eng = args.out_dir / f"vocoder_48k_{sm}.engine"
 
     meta = {
+        "schema_version": 2,
+        "gpu_name": gpu_name,
         "gpu_sm": sm,
         "sample_rate": 48000,
         "feature_sample_rate": 16000,
@@ -101,6 +108,7 @@ def main() -> int:
 
     if args.profile_json is not None and args.profile_json.exists():
         cfg = json.loads(args.profile_json.read_text(encoding="utf-8"))
+        cfg["schema_version"] = 2
         cfg.setdefault("models", {})
         cfg["models"]["content_encoder_engine"] = str(content_eng.resolve())
         cfg["models"]["f0_extractor_engine"] = str(f0_eng.resolve())

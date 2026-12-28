@@ -52,6 +52,8 @@ elseif (APPLE)
         ${AUDIOTOOLBOX_FRAMEWORK}
         ${COREFOUNDATION_FRAMEWORK}
     )
+elseif (UNIX)
+    target_link_libraries(avb_core PUBLIC ${CMAKE_DL_LIBS})
 endif()
 
 set(AVB_RUNTIME_LIBS_TO_COPY "")
@@ -75,8 +77,16 @@ if (AVB_ENABLE_ONNXRUNTIME)
     target_link_libraries(avb_core PUBLIC "${ORT_LIB}")
 
     get_filename_component(ORT_LIB_DIR "${ORT_LIB}" DIRECTORY)
-    if (WIN32 AND EXISTS "${ORT_LIB_DIR}/onnxruntime.dll")
-        list(APPEND AVB_RUNTIME_LIBS_TO_COPY "${ORT_LIB_DIR}/onnxruntime.dll")
+    if (WIN32)
+        if (EXISTS "${ORT_LIB_DIR}/onnxruntime.dll")
+            list(APPEND AVB_RUNTIME_LIBS_TO_COPY "${ORT_LIB_DIR}/onnxruntime.dll")
+        endif()
+        if (EXISTS "${ORT_LIB_DIR}/DirectML.dll")
+            list(APPEND AVB_RUNTIME_LIBS_TO_COPY "${ORT_LIB_DIR}/DirectML.dll")
+        endif()
+        if (EXISTS "${ORT_LIB_DIR}/onnxruntime_providers_shared.dll")
+            list(APPEND AVB_RUNTIME_LIBS_TO_COPY "${ORT_LIB_DIR}/onnxruntime_providers_shared.dll")
+        endif()
     endif()
 endif()
 

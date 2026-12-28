@@ -1,0 +1,9 @@
+# Windows AMD Radeon (RX 5000/6000/7000/9000) & Intel Arc GPU training/inference stack
+# Install via: pip install -r python/requirements_windows_amd.txt
+torch-directml>=0.2.5
+onnxruntime-directml>=1.20.1
+numpy>=1.26.0
+scipy>=1.11.0
+soundfile>=0.12.1
+onnx>=1.16.0
+huggingface-hub>=0.24.0

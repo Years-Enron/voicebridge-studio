@@ -5,6 +5,75 @@ use serde_json::{json, Value};
 use std::process::Command;
 use tauri::AppHandle;
 
+fn detect_gpu_summary() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        format!(
+            "Apple Silicon ({}) · SOTA FP32 精确并行调度 + CoreML / AnimeDSP",
+            std::env::consts::ARCH
+        )
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("powershell");
+        apply_no_window(&mut cmd);
+        if let Ok(out) = cmd
+            .args([
+                "-NoProfile",
+                "-Command",
+                "(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) -join '; '",
+            ])
+            .output()
+        {
+            let names = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let low = names.to_lowercase();
+            if !names.is_empty() {
+                if low.contains("nvidia") {
+                    return format!("{names} · 支持 DirectML (免装工具链) + CUDA / TensorRT FP16");
+                }
+                if low.contains("amd") || low.contains("radeon") {
+                    return format!("{names} · 已支持 ONNX DirectML GPU 实时加速 + torch-directml 训练");
+                }
+                if low.contains("intel") {
+                    return format!("{names} · 已支持 ONNX DirectML GPU 实时加速");
+                }
+                return format!("{names} · ONNX DirectML / CPU 就绪");
+            }
+        }
+        "Windows x64 · 支持 NVIDIA (DirectML/CUDA/TensorRT) 与 AMD Radeon (DirectML)".to_string()
+    }
+
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        let mut has_nv = false;
+        let mut has_amd = false;
+        if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
+            for e in entries.flatten() {
+                let vendor_p = e.path().join("device").join("vendor");
+                if let Ok(v) = std::fs::read_to_string(vendor_p) {
+                    let v = v.trim().to_lowercase();
+                    if v == "0x10de" {
+                        has_nv = true;
+                    } else if v == "0x1002" {
+                        has_amd = true;
+                    }
+                }
+            }
+        }
+        if has_nv && has_amd {
+            return "Linux · 检测到 NVIDIA + AMD 双显卡（支持 CUDA / TensorRT / ROCm）".to_string();
+        }
+        if has_nv {
+            return "Linux · 检测到 NVIDIA GPU（支持 ONNX CUDA / TensorRT FP16）".to_string();
+        }
+        if has_amd {
+            return "Linux · 检测到 AMD Radeon GPU（支持 ONNX ROCm / MIGraphX 与 PyTorch ROCm）".to_string();
+        }
+        format!("Linux ({}) · ONNX Runtime / AnimeDSP 就绪", std::env::consts::ARCH)
+    }
+}
+
 #[tauri::command]
 pub async fn run_preflight_check(app: AppHandle) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -134,14 +203,8 @@ pub async fn run_preflight_check(app: AppHandle) -> Result<Value, String> {
             "action_kind": m_action_kind,
         }));
 
-        // 5. Compute acceleration summary
-        let gpu_detail = if os == "macos" {
-            format!("Apple Silicon ({}) · SOTA FP32 精确并行调度 + AnimeDSP", std::env::consts::ARCH)
-        } else if os == "windows" {
-            "Windows x64 · 支持 ONNX Runtime 与 RTX 5070 Ti TensorRT FP16 (sm_120)".to_string()
-        } else {
-            format!("Linux ({}) · ONNX Runtime / AnimeDSP 就绪", std::env::consts::ARCH)
-        };
+        // 5. Compute acceleration summary (real GPU vendor detection across NVIDIA / AMD / Apple Silicon)
+        let gpu_detail = detect_gpu_summary();
         checks.push(json!({
             "id": "gpu_accel",
             "status": "ok",

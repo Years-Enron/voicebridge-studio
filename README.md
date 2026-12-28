@@ -14,8 +14,19 @@
 1. **进程隔离的硬实时架构（借鉴 NVIDIA Broadcast / Maxine Audio SDK）**
    - WebView UI ↔ Rust 编排层 ↔ 独立 C++20 `avb_host --ipc` 侧车，**零本地 HTTP 端口、零运行期 Python 依赖**。
    - 锁定 48 kHz / 10 ms 帧与无锁 SPSC 环形缓冲、80 Hz Butterworth 高通防喷麦、滞回 VAD 门控与 SOLA 相位拼接。
-2. **三段式同契约推理后端**
-   - **AnimeDSP**（~0.9 ms 零权重开箱即响）→ **ONNX Runtime**（Apple Silicon M2 Max 实测 SOTA RVC v2 `RTF 0.73 PASS`）→ **TensorRT FP16**（Windows 11 RTX 5070 Ti `sm_120`，`hop = 20 ms`）。
+2. **全厂商 GPU 硬件加速（NVIDIA + AMD + Apple Silicon 开箱即用）**
+   - **Windows 通用 GPU（免装 CUDA/ROCm）**：安装包内置官方 `ONNX Runtime DirectML` + `DirectML.dll`，开箱加速全部 **AMD Radeon（RX 5000 / 6000 / 7000 / 9000 与 Ryzen 核显）**、**NVIDIA（GTX 16xx / RTX 20 / 30 / 40 / 50 全系）** 与 **Intel Arc**；
+   - **NVIDIA 极速模式**：支持自动识别 RTX 20/30/40/50（`sm_75` / `sm_86` / `sm_89` / `sm_120`）编译原生 TensorRT FP16 引擎；
+   - **Linux 显卡加速**：动态探测 `CUDA`（NVIDIA）与 `ROCm` / `MIGraphX`（AMD Radeon）；
+   - **Apple Silicon**：SOTA FP32 精确并行调度（实测 M2 Max `RTF 0.73 PASS`）+ `AnimeDSP`（~0.9 ms 零权重兜底）。
+
+| 硬件平台 | 实时推理引擎（`avb_host`） | 离线微调训练（Python） | 依赖要求 |
+| :--- | :--- | :--- | :--- |
+| **Windows · AMD Radeon (RX 5000/6000/7000/9000)** | **ONNX DirectML**（默认内置） / `AnimeDSP` | `torch-directml`（`--device dml`） | **免装 ROCm/CUDA**，安装即用 |
+| **Windows · NVIDIA (GTX 16xx / RTX 20/30/40/50)** | **ONNX DirectML**（默认） / **CUDA** / **TensorRT FP16** | PyTorch `cu124` (RTX 20–40) / `cu128` (RTX 50) | DirectML 免配置；TRT 可选 |
+| **Linux · AMD Radeon (RX 6000/7000/9000)** | **ONNX ROCm / MIGraphX** / `AnimeDSP` | PyTorch ROCm（`--device cuda`） | AMD ROCm 6.x |
+| **Linux · NVIDIA RTX** | **ONNX CUDA** / **TensorRT FP16** | PyTorch CUDA | NVIDIA Driver + CUDA |
+| **macOS · Apple Silicon (M1/M2/M3/M4)** | **ONNX FP32 并行** / CoreML / `AnimeDSP` | PyTorch **MPS** | 开箱即用 |
 3. **Voice DNA 专属自然音色 + 0s / 10s / 1min / 10min 四档自适应路由**
    - 15 秒 / 45 秒语音学提词器 + RMVPE / 16 阶 LPC 声道长度体检 + 保范数 256 维 VCTK 声纹融合；
    - 自动体检任意目标音频并路由零样本 / 冻结 `enc_p` Few-Shot / 全量对抗微调，支持双端平行 DTW 768×768 特征去泄漏矩阵（0 ms 运行期开销代数融合）。

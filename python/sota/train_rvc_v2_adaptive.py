@@ -42,17 +42,48 @@ from rmvpe_net import RmvpeNet
 from rvc_v2_synth import RvcV2Synthesizer48k
 
 
+def _try_directml_device() -> Optional[torch.device]:
+    try:
+        import torch_directml  # type: ignore
+
+        return torch_directml.device()
+    except Exception:
+        return None
+
+
 def _pick_device(req: str) -> torch.device:
-    if req == "cuda" and torch.cuda.is_available():
+    req = (req or "auto").strip().lower()
+    if req in {"cuda", "rocm"} and torch.cuda.is_available():
         return torch.device("cuda")
+    if req in {"dml", "directml"}:
+        dml = _try_directml_device()
+        if dml is not None:
+            return dml
     if req == "mps" and hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         return torch.device("mps")
     if req == "auto":
+        # Covers both NVIDIA CUDA and Linux AMD ROCm (HIP builds expose torch.cuda)
         if torch.cuda.is_available():
             return torch.device("cuda")
+        # Covers Windows AMD Radeon / Intel Arc / general NVIDIA via torch-directml
+        dml = _try_directml_device()
+        if dml is not None:
+            return dml
         if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
             return torch.device("mps")
     return torch.device("cpu")
+
+
+def _describe_device(device: torch.device) -> str:
+    if device.type == "cuda":
+        hip_ver = getattr(torch.version, "hip", None)
+        name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "GPU"
+        return f"AMD ROCm {hip_ver} ({name})" if hip_ver else f"NVIDIA CUDA ({name})"
+    if device.type == "privateuseone":
+        return "DirectML GPU (Windows AMD/NVIDIA/Intel)"
+    if device.type == "mps":
+        return "Apple Silicon MPS"
+    return "CPU"
 
 
 class MultiResStftLoss(nn.Module):
@@ -65,8 +96,8 @@ class MultiResStftLoss(nn.Module):
 
     def forward(self, pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
         loss = torch.tensor(0.0, device=pred.device)
-        # Run STFT on CPU if MPS FFT hits unsupported size, else native GPU
-        use_cpu = pred.device.type == "mps"
+        # Run STFT on CPU when backend lacks complex FFT kernels (Apple MPS & Windows DirectML)
+        use_cpu = pred.device.type in {"mps", "privateuseone"}
         p = pred.float().cpu() if use_cpu else pred.float()
         t = target.float().cpu() if use_cpu else target.float()
         for (n_fft, hop, win_len), win in zip(self.configs, self.windows):
