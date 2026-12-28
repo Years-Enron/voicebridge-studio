@@ -17,6 +17,7 @@
 
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preload" as="image" type="image/webp" href="screenshots/studio_en.webp" fetchpriority="high" />
   <link rel="stylesheet" href="styles.css" />
 
   <!-- OpenGraph -->
@@ -143,32 +144,32 @@
         <div class="showcase-shell">
           <div class="shot-tabs" role="tablist" aria-label="Application Screenshots">
             <button type="button" class="shot-tab active" role="tab" aria-selected="true"
-              data-src="screenshots/studio_en.png"
+              data-src="screenshots/studio_en.webp"
               data-alt="VoiceBridge Studio English Voice Studio interface"
               data-caption="Voice Studio (EN) — 12 built-in voices, live 48 kHz waveform & measured F0 shift (RTF 0.74 PASS)">Voice Studio (EN)</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="screenshots/voice_dna.png"
+              data-src="screenshots/voice_dna.webp"
               data-alt="VoiceBridge Studio Adaptive Voice DNA Designer"
               data-caption="Voice DNA — Measures vocal tract length (VTL), F0 range & blends 256-D VCTK RVC v2 timbres">Voice DNA</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="screenshots/routing_benchmark.png"
+              data-src="screenshots/routing_benchmark.webp"
               data-alt="VoiceBridge Studio Hardware Preflight and ONNX Benchmark"
               data-caption="Routing & GPU Lab — Hardware Preflight checks + real-time 48 kHz SOTA ONNX benchmark (RTF 0.74 PASS)">Routing & Benchmark</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="screenshots/train_lab.png"
+              data-src="screenshots/train_lab.webp"
               data-alt="VoiceBridge Studio Adaptive AI Training Lab"
               data-caption="AI Training Lab — Auto-routes 10s Zero-Shot / 1min Few-Shot / 10min Full-Tune + 768×768 DTW alignment">AI Train Lab</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="screenshots/studio_ru.png"
+              data-src="screenshots/studio_ru.webp"
               data-alt="VoiceBridge Studio Russian Interface"
               data-caption="Built-in Trilingual UI — Instant live switch between English, Russian (RU), and Chinese (ZH)">Русский (RU)</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="screenshots/studio_zh.png"
+              data-src="screenshots/studio_zh.webp"
               data-alt="VoiceBridge Studio Chinese Interface"
               data-caption="Built-in Trilingual UI — Native Simplified Chinese interface with unified Smile+Soundwave identity">简体中文 (ZH)</button>
           </div>
           <div class="shot-frame">
-            <img id="showcaseImg" src="screenshots/studio_en.png" alt="VoiceBridge Studio English Voice Studio interface" width="1180" height="820" />
+            <img id="showcaseImg" src="screenshots/studio_en.webp" alt="VoiceBridge Studio English Voice Studio interface" width="1180" height="820" fetchpriority="high" decoding="async" />
           </div>
           <p id="showcaseCaption" class="shot-caption">Voice Studio (EN) — 12 built-in voices, live 48 kHz waveform & measured F0 shift (RTF 0.74 PASS)</p>
         </div>

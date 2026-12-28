@@ -17,6 +17,7 @@
 
   <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="preload" as="image" type="image/webp" href="../screenshots/studio_ru.webp" fetchpriority="high" />
   <link rel="stylesheet" href="../styles.css" />
 
   <meta property="og:type" content="website" />
@@ -132,32 +133,32 @@
         <div class="showcase-shell">
           <div class="shot-tabs" role="tablist" aria-label="Скриншоты приложения">
             <button type="button" class="shot-tab active" role="tab" aria-selected="true"
-              data-src="../screenshots/studio_ru.png"
+              data-src="../screenshots/studio_ru.webp"
               data-alt="VoiceBridge Studio — Русский интерфейс"
               data-caption="Студия голоса (RU) — 12 стилей, живая осциллограмма 48 кГц и реальный замер сдвига F0 (RTF 0.74 PASS)">Студия (RU)</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/voice_dna.png"
+              data-src="../screenshots/voice_dna.webp"
               data-alt="VoiceBridge Studio — Голосовой DNA"
               data-caption="Голосовой DNA — замер длины тракта VTL и диапазона F0 для генерации 7 естественных тембров RVC v2">Voice DNA</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/routing_benchmark.png"
+              data-src="../screenshots/routing_benchmark.webp"
               data-alt="VoiceBridge Studio — Маршрутизация и бенчмарк ONNX"
               data-caption="Звук и тест GPU — самодиагностика оборудования и бенчмарк ONNX 48 кГц (RTF 0.7403 PASS)">Звук и тест GPU</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/train_lab.png"
+              data-src="../screenshots/train_lab.webp"
               data-alt="VoiceBridge Studio — Мастерская обучения ИИ"
               data-caption="Обучение ИИ — автовыбор 10с Zero-Shot / 1 мин Few-Shot / 10 мин Full-Tune и DTW 768×768">Обучение ИИ</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/studio_en.png"
+              data-src="../screenshots/studio_en.webp"
               data-alt="VoiceBridge Studio — English UI"
               data-caption="Трёхъязычный интерфейс — мгновенное переключение на английский (EN)">English (EN)</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/studio_zh.png"
+              data-src="../screenshots/studio_zh.webp"
               data-alt="VoiceBridge Studio — Chinese UI"
               data-caption="Трёхъязычный интерфейс — китайский интерфейс (中文) с единой дизайн-системой">简体中文 (ZH)</button>
           </div>
           <div class="shot-frame">
-            <img id="showcaseImg" src="../screenshots/studio_ru.png" alt="VoiceBridge Studio — Русский интерфейс" width="1180" height="820" />
+            <img id="showcaseImg" src="../screenshots/studio_ru.webp" alt="VoiceBridge Studio — Русский интерфейс" width="1180" height="820" fetchpriority="high" decoding="async" />
           </div>
           <p id="showcaseCaption" class="shot-caption">Студия голоса (RU) — 12 стилей, живая осциллограмма 48 кГц и реальный замер сдвига F0 (RTF 0.74 PASS)</p>
         </div>

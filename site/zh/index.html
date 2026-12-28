@@ -17,6 +17,7 @@
 
   <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
   <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="preload" as="image" type="image/webp" href="../screenshots/studio_zh.webp" fetchpriority="high" />
   <link rel="stylesheet" href="../styles.css" />
 
   <meta property="og:type" content="website" />
@@ -132,32 +133,32 @@
         <div class="showcase-shell">
           <div class="shot-tabs" role="tablist" aria-label="实测界面预览">
             <button type="button" class="shot-tab active" role="tab" aria-selected="true"
-              data-src="../screenshots/studio_zh.png"
+              data-src="../screenshots/studio_zh.webp"
               data-alt="VoiceBridge Studio 中文声色工作台实测图"
               data-caption="声色工作台（中文）— 12 款男/女/二次元/广播角色，内置 48 kHz 样本一键实听与实测 F0 偏移">声色工作台</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/voice_dna.png"
+              data-src="../screenshots/voice_dna.webp"
               data-alt="VoiceBridge Studio Voice DNA 专属自然音色生成"
               data-caption="专属自然音色（Voice DNA）— 实测声道长度 VTL 与音域，自动生成 7 款零失真定制音色与 RVC v2 融合配方">专属自然音色</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/routing_benchmark.png"
+              data-src="../screenshots/routing_benchmark.webp"
               data-alt="VoiceBridge Studio 硬件体检与 ONNX 实时压测"
               data-caption="声卡路由与压测 — 首启硬件体检与 SOTA ONNX 48 kHz 实测压测（RTF 0.7403 PASS）">声卡与压测</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/train_lab.png"
+              data-src="../screenshots/train_lab.webp"
               data-alt="VoiceBridge Studio AI 角色训练工坊"
               data-caption="AI 角色训练工坊 — 10秒 / 1分钟 / 10分钟四档自动路由 + 768×768 平行 DTW 去泄漏融合">AI 训练工坊</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/studio_en.png"
+              data-src="../screenshots/studio_en.webp"
               data-alt="VoiceBridge Studio 英文界面"
               data-caption="软件内置三语实时切换 — 英文界面（English）零刷新即时切换">English (EN)</button>
             <button type="button" class="shot-tab" role="tab" aria-selected="false"
-              data-src="../screenshots/studio_ru.png"
+              data-src="../screenshots/studio_ru.webp"
               data-alt="VoiceBridge Studio 俄文界面"
               data-caption="软件内置三语实时切换 — 俄文界面（Русский）已通过 Chrome CDP 防溢出验证">Русский (RU)</button>
           </div>
           <div class="shot-frame">
-            <img id="showcaseImg" src="../screenshots/studio_zh.png" alt="VoiceBridge Studio 中文声色工作台实测图" width="1180" height="820" />
+            <img id="showcaseImg" src="../screenshots/studio_zh.webp" alt="VoiceBridge Studio 中文声色工作台实测图" width="1180" height="820" fetchpriority="high" decoding="async" />
           </div>
           <p id="showcaseCaption" class="shot-caption">声色工作台（中文）— 12 款男/女/二次元/广播角色，内置 48 kHz 样本一键实听与实测 F0 偏移</p>
         </div>
