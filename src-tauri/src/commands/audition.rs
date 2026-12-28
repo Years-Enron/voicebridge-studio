@@ -26,6 +26,7 @@ pub struct AuditionArgs {
     pub formant: f64,
     pub dry_wet: f64,
     pub gain_db: f64,
+    pub denoise: Option<f64>,
 }
 
 #[tauri::command]
@@ -92,24 +93,29 @@ pub async fn run_wav_audition(app: AppHandle, args: AuditionArgs) -> Result<Valu
         let mut cmd = Command::new(&bin);
         apply_no_window(&mut cmd);
         cmd.current_dir(resolve_writable_workdir(&app));
+        let mut host_args = vec![
+            "--config".to_string(),
+            cfg_path.to_string_lossy().into_owned(),
+            flag.to_string(),
+            "--pitch".to_string(),
+            format!("{:.3}", args.pitch),
+            "--formant".to_string(),
+            format!("{:.3}", args.formant),
+            "--dry-wet".to_string(),
+            format!("{:.3}", args.dry_wet),
+            "--gain".to_string(),
+            format!("{:.3}", args.gain_db),
+            "--in-wav".to_string(),
+            in_wav.to_string_lossy().into_owned(),
+            "--out-wav".to_string(),
+            out_wav.to_string_lossy().into_owned(),
+        ];
+        if let Some(d) = args.denoise {
+            host_args.push("--denoise".to_string());
+            host_args.push(format!("{d:.3}"));
+        }
         let proc = cmd
-            .args([
-                "--config",
-                &cfg_path.to_string_lossy(),
-                flag,
-                "--pitch",
-                &format!("{:.3}", args.pitch),
-                "--formant",
-                &format!("{:.3}", args.formant),
-                "--dry-wet",
-                &format!("{:.3}", args.dry_wet),
-                "--gain",
-                &format!("{:.3}", args.gain_db),
-                "--in-wav",
-                &in_wav.to_string_lossy(),
-                "--out-wav",
-                &out_wav.to_string_lossy(),
-            ])
+            .args(&host_args)
             .output()
             .map_err(|e| format!("Failed to execute avb_host WAV mode: {e}"))?;
 

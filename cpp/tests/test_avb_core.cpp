@@ -286,7 +286,23 @@ void TestSpectralNoiseSuppressor() {
     AVB_CHECK(speech_db > clean_db + 12.0f);
 
     dns.Reset();
-    std::cout << "[PASS] SpectralNoiseSuppressor (noise_drop=" << drop_db << " dB, speech_db=" << speech_db << ")\n";
+
+    // 3. Cold-start directly on loud speech (zero leading silence) must NOT poison noise floor
+    avb::SpectralNoiseSuppressor cold_dns(0.70f);
+    std::vector<float> cold_speech(480);
+    float cold_db = -120.0f;
+    for (int f = 0; f < 6; ++f) {
+        for (size_t i = 0; i < cold_speech.size(); ++i) {
+            const float phase = 2.0f * kPi * 300.0f * static_cast<float>(f * 480 + i) / 48000.0f;
+            cold_speech[i] = 0.30f * std::sin(phase);
+        }
+        cold_dns.ProcessInPlace(cold_speech.data(), cold_speech.size());
+        cold_db = avb::ComputeRmsDbfs(cold_speech.data(), cold_speech.size());
+    }
+    AVB_CHECK(cold_db > -18.0f);
+
+    std::cout << "[PASS] SpectralNoiseSuppressor (noise_drop=" << drop_db
+              << " dB, speech_db=" << speech_db << ", cold_speech_db=" << cold_db << ")\n";
 }
 
 } // namespace

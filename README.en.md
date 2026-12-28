@@ -62,7 +62,7 @@
    - 15s / 45s phonetic calibration prompts + RMVPE / 16th-order LPC vocal tract length (VTL) profiling + norm-preserving 256-D VCTK timbre blending.
    - Automatically inspects target recordings and routes Zero-Shot / Frozen-`enc_p` Few-Shot / Full-Tune GAN training, plus parallel DTW 768×768 Ridge feature de-leakage algebraically fused at **0 ms runtime overhead**.
 4. **First-Run Hardware Preflight & 28-Gate Automated Release Audit**
-   - Detects mic permissions, virtual audio cables (BlackHole / NVIDIA Broadcast + VB-Cable), GPU vendor, and SOTA weights; offline 48 kHz preset audition remains unblocked even if mic access is denied.
+   - Detects mic permissions, virtual microphones (BlackHole 2ch / VB-Cable / PipeWire with one-click setup), GPU vendor, and SOTA weights; offline 48 kHz preset audition remains unblocked even if mic access is denied.
 
 ---
 

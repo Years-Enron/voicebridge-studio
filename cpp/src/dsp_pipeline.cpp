@@ -404,9 +404,12 @@ void SpectralNoiseSuppressor::ProcessFrame256() noexcept {
     constexpr float kDdAlpha = 0.92f;
 
     if (!initialized_noise_) {
+        // Cap initial bin PSD (~-41 dBFS broadband room floor) so starting mid-speech or on
+        // zero-silence WAV clips never poisons the noise estimator with vocal harmonics.
+        constexpr float kMaxInitNoiseBinPsd = 0.02f;
         for (size_t k = 0; k < kNumBins; ++k) {
             const float psd = fft_re_[k] * fft_re_[k] + fft_im_[k] * fft_im_[k];
-            const float init_p = std::max(psd, 1e-8f);
+            const float init_p = std::clamp(psd, 1e-8f, kMaxInitNoiseBinPsd);
             smooth_psd_[k] = init_p;
             noise_psd_[k] = init_p;
         }

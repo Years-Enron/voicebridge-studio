@@ -50,26 +50,36 @@ export function renderPreflight(report) {
   }
 }
 
+let vmicBusy = false;
 export async function setupVirtualMic() {
-  const res = await safeInvoke('setup_virtual_mic');
-  if (res && res.ok) {
-    showToast(res.message || 'Virtual microphone setup launched');
-    if (typeof window.refreshDevices === 'function') {
-      await window.refreshDevices();
-      const outSel = document.getElementById('outputDevice');
-      if (outSel) {
-        for (const opt of outSel.options) {
-          const low = opt.value.toLowerCase();
-          if (low.includes('cable') || low.includes('blackhole') || low.includes('voicebridge')) {
-            outSel.value = opt.value;
-            break;
+  if (vmicBusy) return;
+  vmicBusy = true;
+  const btn = document.getElementById('installVmicBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await safeInvoke('setup_virtual_mic');
+    if (res && res.ok) {
+      showToast(res.message || 'Virtual microphone setup launched');
+      if (typeof window.refreshDevices === 'function') {
+        await window.refreshDevices();
+        const outSel = document.getElementById('outputDevice');
+        if (outSel) {
+          for (const opt of outSel.options) {
+            const low = opt.value.toLowerCase();
+            if (low.includes('cable') || low.includes('blackhole') || low.includes('voicebridge')) {
+              outSel.value = opt.value;
+              break;
+            }
           }
         }
       }
+      await runPreflightCheck(false);
+    } else {
+      showToast(res?.error || 'Virtual microphone setup failed');
     }
-    await runPreflightCheck(false);
-  } else {
-    showToast(res?.error || 'Virtual microphone setup failed');
+  } finally {
+    vmicBusy = false;
+    if (btn) btn.disabled = false;
   }
 }
 

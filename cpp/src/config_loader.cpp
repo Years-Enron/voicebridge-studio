@@ -266,7 +266,7 @@ ConfigValidationResult ValidateConfig(const VoiceProfileConfig& cfg) {
         return {false, "profile_name must not be empty"};
     }
     if (cfg.streaming.sample_rate != kBroadcastSampleRate) {
-        return {false, "streaming.sample_rate must be 48000 Hz to stay locked with NVIDIA Broadcast"};
+        return {false, "streaming.sample_rate must be 48000 Hz"};
     }
     if (cfg.streaming.io_frame_samples == 0 || (cfg.streaming.io_frame_samples % 3) != 0) {
         return {false, "streaming.io_frame_samples must be > 0 and divisible by 3 (48k -> 16k decimation)"};
