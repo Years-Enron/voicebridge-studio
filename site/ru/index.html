@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceBridge Studio — Бесплатный офлайн ИИ-изменитель голоса в реальном времени (NVIDIA, AMD, Intel, Mac)</title>
+  <meta name="description" content="100% локальная офлайн-студия ИИ-преобразования голоса RVC v2 и Voice DNA в реальном времени. C++20, Tauri v2, DirectML / CUDA / ROCm / OpenVINO для Windows, macOS и Linux." />
+  <meta name="keywords" content="ИИ изменитель голоса, voice changer в реальном времени, RVC v2 офлайн, voice changer AMD GPU, DirectML voice changer, Intel Arc voice changer, Apple Silicon, Voice DNA, open source" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="theme-color" content="#84cc16" />
+
+  <link rel="canonical" href="https://years-enron.github.io/voicebridge-studio/ru/" />
+  <link rel="alternate" hreflang="en" href="https://years-enron.github.io/voicebridge-studio/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://years-enron.github.io/voicebridge-studio/zh/" />
+  <link rel="alternate" hreflang="ru" href="https://years-enron.github.io/voicebridge-studio/ru/" />
+  <link rel="alternate" hreflang="x-default" href="https://years-enron.github.io/voicebridge-studio/" />
+
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="stylesheet" href="../styles.css" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="VoiceBridge Studio" />
+  <meta property="og:locale" content="ru_RU" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="zh_CN" />
+  <meta property="og:title" content="VoiceBridge Studio — Бесплатный офлайн ИИ-изменитель голоса" />
+  <meta property="og:description" content="Ускорение на всех популярных GPU (NVIDIA, AMD Radeon, Intel Arc, Apple Silicon) из коробки. C++20 реального времени, без облака и подписок." />
+  <meta property="og:url" content="https://years-enron.github.io/voicebridge-studio/ru/" />
+  <meta property="og:image" content="https://years-enron.github.io/voicebridge-studio/assets/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="VoiceBridge Studio — ИИ-студия голоса для NVIDIA, AMD, Intel и Mac" />
+  <meta name="twitter:description" content="100% локальное преобразование голоса RVC v2 и Voice DNA для Windows (DirectML/CUDA/TRT), macOS и Linux." />
+  <meta name="twitter:image" content="https://years-enron.github.io/voicebridge-studio/assets/og-card.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "VoiceBridge Studio",
+        "inLanguage": "ru",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Windows 11, macOS 12+, Linux",
+        "softwareVersion": "2.0.2",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://years-enron.github.io/voicebridge-studio/ru/",
+        "downloadUrl": "https://github.com/Years-Enron/voicebridge-studio/releases/latest",
+        "codeRepository": "https://github.com/Years-Enron/voicebridge-studio",
+        "image": "https://years-enron.github.io/voicebridge-studio/assets/og-card.png",
+        "screenshot": "https://years-enron.github.io/voicebridge-studio/screenshots/studio_ru.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "100% локальный офлайн ИИ-изменитель голоса реального времени и студия Voice DNA с ускорением на видеокартах NVIDIA, AMD Radeon, Intel Arc и Apple Silicon."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Работает ли программа на видеокартах AMD Radeon и Intel Arc без установки CUDA или ROCm?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Да. Установщик Windows включает официальные ONNX Runtime DirectML 1.20.1 и DirectML.dll 1.15.2 с автовыбором дискретной видеокарты через DXGI — ускорение AMD Radeon, Intel Arc/Iris Xe, NVIDIA GTX/RTX и Qualcomm Adreno работает сразу после установки."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Отправляется ли мой голос в облако?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Никогда. VoiceBridge Studio работает 100% локально через изолированный аудиопроцесс C++20 без локальных HTTP-портов и без телеметрии."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="./">
+        <svg viewBox="0 0 180 180" fill="none" aria-hidden="true">
+          <defs><linearGradient id="navG" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#84cc16"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#a855f7"/></linearGradient></defs>
+          <rect x="4" y="4" width="172" height="172" rx="40" fill="#0d121d" stroke="url(#navG)" stroke-width="6"/>
+          <path d="M28 78 C 38 78, 42 62, 52 62 C 62 62, 66 82, 74 82 C 82 82, 84 46, 90 46 C 96 46, 98 82, 106 82 C 114 82, 118 62, 128 62 C 138 62, 142 78, 152 78" stroke="url(#navG)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M36 106 C 58 148, 122 148, 144 106" stroke="url(#navG)" stroke-width="13" stroke-linecap="round"/>
+        </svg>
+        <span>VoiceBridge Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="Навигация">
+        <a href="#features">Возможности</a>
+        <a href="#gpus">Видеокарты</a>
+        <a href="#download">Скачать</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <div class="lang-pills" aria-label="Язык">
+          <a href="../zh/" hreflang="zh-CN">中文</a>
+          <a href="../" hreflang="en">EN</a>
+          <a href="./" class="active" aria-current="page" hreflang="ru">RU</a>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge">v2.0.2 · MIT Open Source · 100% Локально · Интерфейс RU / EN / ZH</div>
+        <h1>Студия <span class="grad-text">ИИ-голоса в реальном времени</span> для любых GPU</h1>
+        <p class="hero-sub">
+          Изолированный аудиодвижок C++20 в духе NVIDIA Broadcast с поддержкой SOTA RVC v2, адаптивного Voice DNA и аппаратного ускорения DirectML / CUDA / ROCm / OpenVINO / Apple Silicon.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#download">Скачать v2.0.2 бесплатно</a>
+          <a class="btn btn-secondary" href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">Исходный код на GitHub</a>
+        </div>
+        <div class="hero-meta">
+          <span>macOS Apple Silicon (.dmg)</span>
+          <span>Windows 11 x64 (.exe / .msi)</span>
+          <span>Linux x64 (.deb / .AppImage)</span>
+          <span>Без облака</span>
+        </div>
+
+        <div class="showcase-shell">
+          <div class="shot-tabs" role="tablist" aria-label="Скриншоты приложения">
+            <button type="button" class="shot-tab active" role="tab" aria-selected="true"
+              data-src="../screenshots/studio_ru.png"
+              data-alt="VoiceBridge Studio — Русский интерфейс"
+              data-caption="Студия голоса (RU) — 12 стилей, живая осциллограмма 48 кГц и реальный замер сдвига F0 (RTF 0.74 PASS)">Студия (RU)</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/voice_dna.png"
+              data-alt="VoiceBridge Studio — Голосовой DNA"
+              data-caption="Голосовой DNA — замер длины тракта VTL и диапазона F0 для генерации 7 естественных тембров RVC v2">Voice DNA</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/routing_benchmark.png"
+              data-alt="VoiceBridge Studio — Маршрутизация и бенчмарк ONNX"
+              data-caption="Звук и тест GPU — самодиагностика оборудования и бенчмарк ONNX 48 кГц (RTF 0.7403 PASS)">Звук и тест GPU</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/train_lab.png"
+              data-alt="VoiceBridge Studio — Мастерская обучения ИИ"
+              data-caption="Обучение ИИ — автовыбор 10с Zero-Shot / 1 мин Few-Shot / 10 мин Full-Tune и DTW 768×768">Обучение ИИ</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/studio_en.png"
+              data-alt="VoiceBridge Studio — English UI"
+              data-caption="Трёхъязычный интерфейс — мгновенное переключение на английский (EN)">English (EN)</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/studio_zh.png"
+              data-alt="VoiceBridge Studio — Chinese UI"
+              data-caption="Трёхъязычный интерфейс — китайский интерфейс (中文) с единой дизайн-системой">简体中文 (ZH)</button>
+          </div>
+          <div class="shot-frame">
+            <img id="showcaseImg" src="../screenshots/studio_ru.png" alt="VoiceBridge Studio — Русский интерфейс" width="1180" height="820" />
+          </div>
+          <p id="showcaseCaption" class="shot-caption">Студия голоса (RU) — 12 стилей, живая осциллограмма 48 кГц и реальный замер сдвига F0 (RTF 0.74 PASS)</p>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metric-card"><b>~0.9 мс</b><span>Задержка AnimeDSP</span></div>
+          <div class="metric-card"><b>RTF 0.74</b><span>SOTA RVC v2 48 кГц</span></div>
+          <div class="metric-card"><b>5 вендоров</b><span>NVIDIA · AMD · Intel · QCOM · Apple</span></div>
+          <div class="metric-card"><b>28 проверок</b><span>Автоматический CI и Chrome CDP</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Инженерная архитектура жёсткого реального времени</h2>
+          <p>Отдельный C++20 sidecar-процесс и нативная оболочка Tauri v2 — без локальных HTTP-портов и без зависимости от Python при работе.</p>
+        </div>
+        <div class="card-grid-3">
+          <article class="card">
+            <span class="card-tag">C++20 SIDECAR</span>
+            <h3>Изолированный аудиотракт</h3>
+            <p>Процесс <code>avb_host --ipc</code> работает на фиксированных кадрах 48 кГц / 10 мс с lock-free SPSC буфером, фильтром 80 Гц, VAD-гейтом и фазовой сшивкой SOLA.</p>
+          </article>
+          <article class="card">
+            <span class="card-tag">VOICE DNA</span>
+            <h3>Естественные тембры без «бурундука»</h3>
+            <p>Измеряет ваш F0, форманты и длину тракта (VTL) по 15-секундной записи, автоматически подбирая безопасный сдвиг и 256-мерные миксы RVC v2.</p>
+          </article>
+          <article class="card">
+            <span class="card-tag">АДАПТИВНЫЙ ИИ</span>
+            <h3>Автовыбор 10 с / 1 мин / 10 мин</h3>
+            <p>Очищает целевые записи и выбирает Zero-Shot, Few-Shot с заморозкой <code>enc_p</code> или полное GAN-дообучение + матрицу DTW 768×768 без задержки.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="gpus" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Поддержка всех популярных видеокарт</h2>
+          <p>Установщики Windows уже содержат ONNX Runtime DirectML 1.20.1 + DirectML.dll 1.15.2 и автовыбор дискретной карты через DXGI — установка CUDA/ROCm не требуется.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="gpu-table">
+            <thead>
+              <tr>
+                <th>Платформа и GPU</th>
+                <th>Инференс реального времени</th>
+                <th>Офлайн-обучение (Python)</th>
+                <th>Статус</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Windows · NVIDIA</b> (GTX 16xx / RTX 20–50)</td>
+                <td>ONNX DirectML (авто dGPU) / CUDA / TensorRT FP16</td>
+                <td>PyTorch <code>cu124</code> / <code>cu128</code></td>
+                <td><span class="pill-ok">Из коробки</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · AMD Radeon</b> (RX 5000–9000 и Ryzen iGPU)</td>
+                <td>ONNX DirectML (встроен) / AnimeDSP</td>
+                <td><code>torch-directml</code> (<code>--device dml</code>)</td>
+                <td><span class="pill-ok">Без ROCm</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · Intel</b> (Arc A/B, Core Ultra, Iris Xe)</td>
+                <td>ONNX DirectML (встроен) / OpenVINO GPU</td>
+                <td>PyTorch Intel XPU (<code>--device xpu</code>) / DirectML</td>
+                <td><span class="pill-ok">Без SDK</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · Qualcomm Adreno</b> (Snapdragon X)</td>
+                <td>ONNX DirectML (D3D12) / AnimeDSP</td>
+                <td>DirectML / CPU</td>
+                <td><span class="pill-ok">Без SDK</span></td>
+              </tr>
+              <tr>
+                <td><b>Linux · NVIDIA / AMD / Intel</b></td>
+                <td>CUDA / ROCm & MIGraphX / OpenVINO (<code>GPU_FP32</code>)</td>
+                <td>PyTorch CUDA / ROCm / Intel XPU</td>
+                <td><span class="pill-ok">OrtApi</span></td>
+              </tr>
+              <tr>
+                <td><b>macOS · Apple Silicon</b> (M1 / M2 / M3 / M4)</td>
+                <td>SOTA FP32 Parallel (RTF 0.74) / CoreML / AnimeDSP</td>
+                <td>PyTorch MPS (<code>--device mps</code>)</td>
+                <td><span class="pill-ok">Проверено M2 Max</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Скачать VoiceBridge Studio v2.0.2</h2>
+          <p>Бесплатные нативные установщики под лицензией MIT с контрольными суммами SHA-256. Без аккаунтов и телеметрии.</p>
+        </div>
+        <div class="dl-grid">
+          <div class="dl-card">
+            <h3>Windows 11 (x64)</h3>
+            <p>Встроенные DirectML 1.20.1 и DirectML.dll для NVIDIA, AMD Radeon, Intel Arc/Iris и ноутбуков с двумя GPU. Опционально TensorRT FP16.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_x64-setup.exe">Скачать .exe (NSIS)</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_x64_en-US.msi">Скачать .msi</a>
+            </div>
+          </div>
+          <div class="dl-card">
+            <h3>macOS (Apple Silicon)</h3>
+            <p>Нативный пакет arm64 с CoreAudio AUHAL, параллельным FP32 ONNX, ad-hoc подписью и поддержкой BlackHole 2ch.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_aarch64.dmg">Скачать .dmg (arm64)</a>
+            </div>
+          </div>
+          <div class="dl-card">
+            <h3>Linux (x64)</h3>
+            <p>Офлайн-прослушка 48 кГц, бенчмарк, ускорение CUDA / ROCm / OpenVINO и обучение моделей ИИ из коробки.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_amd64.deb">Скачать .deb</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_amd64.AppImage">.AppImage</a>
+            </div>
+          </div>
+        </div>
+        <div class="verify-box">
+          # Проверка целостности SHA256SUMS.txt · Снятие карантина на macOS:<br/>
+          shasum -a 256 -c SHA256SUMS.txt &nbsp;&amp;&amp;&nbsp; xattr -cr /Applications/VoiceBridgeStudio.app
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Частые вопросы</h2>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Работает ли на AMD Radeon и Intel Arc без установки CUDA или ROCm?</summary>
+            <p>Да. На Windows уже встроены Microsoft ONNX Runtime DirectML 1.20.1 и DirectML.dll 1.15.2. При запуске DXGI автоматически пропускает программный рендер и выбирает дискретную видеокарту на ноутбуках.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Записи голоса отправляются на сервер?</summary>
+            <p>Нет. Всё преобразование голоса, анализ Voice DNA и обучение RVC v2 выполняются на 100% локально без облака и без открытых локальных HTTP-портов.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Как подключить к Discord, OBS или играм?</summary>
+            <p>На Windows: <code>Микрофон → NVIDIA Broadcast → VoiceBridge Studio → VB-Cable</code>. На macOS: установите BlackHole 2ch и выберите его в качестве вывода в VoiceBridge Studio.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>VoiceBridge Studio · Лицензия MIT · 100% локальная ИИ-студия голоса</span>
+      <div class="footer-links">
+        <a href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Years-Enron/voicebridge-studio/releases" target="_blank" rel="noopener">Релизы</a>
+        <a href="../">English</a>
+        <a href="../zh/">简体中文</a>
+      </div>
+    </div>
+  </footer>
+  <script src="../app.js" defer></script>
+</body>
+</html>

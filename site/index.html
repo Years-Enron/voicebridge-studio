@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceBridge Studio — Free Offline Real-Time AI Voice Changer (NVIDIA, AMD, Intel, Mac)</title>
+  <meta name="description" content="100% local offline real-time AI voice changer & adaptive Voice DNA studio. Powered by C++20, Tauri v2, SOTA RVC v2, and DirectML/CUDA/ROCm/OpenVINO for Windows, macOS, and Linux." />
+  <meta name="keywords" content="real-time AI voice changer, offline RVC v2, AMD GPU voice changer, DirectML voice changer, NVIDIA Broadcast voice changer, Intel Arc voice changer, Apple Silicon voice changer, Voice DNA, open source voice changer" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="theme-color" content="#84cc16" />
+
+  <link rel="canonical" href="https://years-enron.github.io/voicebridge-studio/" />
+  <link rel="alternate" hreflang="en" href="https://years-enron.github.io/voicebridge-studio/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://years-enron.github.io/voicebridge-studio/zh/" />
+  <link rel="alternate" hreflang="ru" href="https://years-enron.github.io/voicebridge-studio/ru/" />
+  <link rel="alternate" hreflang="x-default" href="https://years-enron.github.io/voicebridge-studio/" />
+
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="VoiceBridge Studio" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="zh_CN" />
+  <meta property="og:locale:alternate" content="ru_RU" />
+  <meta property="og:title" content="VoiceBridge Studio — Free Offline Real-Time AI Voice Changer" />
+  <meta property="og:description" content="Real-time SOTA RVC v2 & Voice DNA studio with native NVIDIA, AMD Radeon, Intel Arc, Qualcomm Adreno & Apple Silicon GPU acceleration. 100% local, zero cloud upload." />
+  <meta property="og:url" content="https://years-enron.github.io/voicebridge-studio/" />
+  <meta property="og:image" content="https://years-enron.github.io/voicebridge-studio/assets/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="VoiceBridge Studio — Real-Time AI Voice Changer for All GPUs" />
+  <meta name="twitter:description" content="100% offline real-time RVC v2 & Voice DNA desktop app for Windows (DirectML/CUDA/TRT), macOS (Apple Silicon), and Linux (CUDA/ROCm/OpenVINO)." />
+  <meta name="twitter:image" content="https://years-enron.github.io/voicebridge-studio/assets/og-card.png" />
+
+  <!-- JSON-LD Structured Data: SoftwareApplication + FAQPage -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "VoiceBridge Studio",
+        "applicationCategory": "MultimediaApplication",
+        "applicationSubCategory": "Real-Time AI Voice Changer",
+        "operatingSystem": "Windows 11, macOS 12+, Linux",
+        "softwareVersion": "2.0.2",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://years-enron.github.io/voicebridge-studio/",
+        "downloadUrl": "https://github.com/Years-Enron/voicebridge-studio/releases/latest",
+        "codeRepository": "https://github.com/Years-Enron/voicebridge-studio",
+        "image": "https://years-enron.github.io/voicebridge-studio/assets/og-card.png",
+        "screenshot": "https://years-enron.github.io/voicebridge-studio/screenshots/studio_en.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "100% local offline real-time AI voice changer and adaptive Voice DNA studio powered by C++20, Tauri v2, SOTA RVC v2, DirectML, CUDA, ROCm, OpenVINO, and TensorRT."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does VoiceBridge Studio work on AMD Radeon and Intel Arc GPUs without installing CUDA or ROCm?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. The Windows installer bundles official ONNX Runtime DirectML 1.20.1 and DirectML.dll 1.15.2 with automatic DXGI discrete-GPU selection, accelerating AMD Radeon RX 5000–9000, Intel Arc/Iris Xe, NVIDIA GTX/RTX, and Qualcomm Adreno GPUs out of the box."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is any voice recording uploaded to the cloud?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Never. VoiceBridge Studio runs 100% locally via an isolated C++20 avb_host audio engine with zero local HTTP ports and zero cloud telemetry."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How can I use VoiceBridge Studio with Discord, OBS, or games?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "On Windows, route Mic -> NVIDIA Broadcast -> VoiceBridge Studio -> VB-Cable. On macOS, select BlackHole 2ch as the output device and choose BlackHole as your microphone in Discord, OBS, or games."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="./">
+        <svg viewBox="0 0 180 180" fill="none" aria-hidden="true">
+          <defs><linearGradient id="navG" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#84cc16"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#a855f7"/></linearGradient></defs>
+          <rect x="4" y="4" width="172" height="172" rx="40" fill="#0d121d" stroke="url(#navG)" stroke-width="6"/>
+          <path d="M28 78 C 38 78, 42 62, 52 62 C 62 62, 66 82, 74 82 C 82 82, 84 46, 90 46 C 96 46, 98 82, 106 82 C 114 82, 118 62, 128 62 C 138 62, 142 78, 152 78" stroke="url(#navG)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M36 106 C 58 148, 122 148, 144 106" stroke="url(#navG)" stroke-width="13" stroke-linecap="round"/>
+        </svg>
+        <span>VoiceBridge Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#gpus">GPU Support</a>
+        <a href="#download">Download</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <div class="lang-pills" aria-label="Language Switcher">
+          <a href="zh/" hreflang="zh-CN">中文</a>
+          <a href="./" class="active" aria-current="page" hreflang="en">EN</a>
+          <a href="ru/" hreflang="ru">RU</a>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge">v2.0.2 · Open-Source MIT · 100% Local Offline · ZH / EN / RU</div>
+        <h1>Real-Time <span class="grad-text">AI Voice Studio</span> Built for Every GPU</h1>
+        <p class="hero-sub">
+          Process-isolated C++20 hard real-time audio engine with SOTA RVC v2, adaptive Voice DNA profiling, and zero-setup DirectML / CUDA / ROCm / OpenVINO / Apple Silicon acceleration.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#download">Download v2.0.2 Free</a>
+          <a class="btn btn-secondary" href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">View Source on GitHub</a>
+        </div>
+        <div class="hero-meta">
+          <span>macOS Apple Silicon (.dmg)</span>
+          <span>Windows 11 x64 (.exe / .msi)</span>
+          <span>Linux x64 (.deb / .AppImage)</span>
+          <span>Zero Cloud Upload</span>
+        </div>
+
+        <div class="showcase-shell">
+          <div class="shot-tabs" role="tablist" aria-label="Application Screenshots">
+            <button type="button" class="shot-tab active" role="tab" aria-selected="true"
+              data-src="screenshots/studio_en.png"
+              data-alt="VoiceBridge Studio English Voice Studio interface"
+              data-caption="Voice Studio (EN) — 12 built-in voices, live 48 kHz waveform & measured F0 shift (RTF 0.74 PASS)">Voice Studio (EN)</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="screenshots/voice_dna.png"
+              data-alt="VoiceBridge Studio Adaptive Voice DNA Designer"
+              data-caption="Voice DNA — Measures vocal tract length (VTL), F0 range & blends 256-D VCTK RVC v2 timbres">Voice DNA</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="screenshots/routing_benchmark.png"
+              data-alt="VoiceBridge Studio Hardware Preflight and ONNX Benchmark"
+              data-caption="Routing & GPU Lab — Hardware Preflight checks + real-time 48 kHz SOTA ONNX benchmark (RTF 0.74 PASS)">Routing & Benchmark</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="screenshots/train_lab.png"
+              data-alt="VoiceBridge Studio Adaptive AI Training Lab"
+              data-caption="AI Training Lab — Auto-routes 10s Zero-Shot / 1min Few-Shot / 10min Full-Tune + 768×768 DTW alignment">AI Train Lab</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="screenshots/studio_ru.png"
+              data-alt="VoiceBridge Studio Russian Interface"
+              data-caption="Built-in Trilingual UI — Instant live switch between English, Russian (RU), and Chinese (ZH)">Русский (RU)</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="screenshots/studio_zh.png"
+              data-alt="VoiceBridge Studio Chinese Interface"
+              data-caption="Built-in Trilingual UI — Native Simplified Chinese interface with unified Smile+Soundwave identity">简体中文 (ZH)</button>
+          </div>
+          <div class="shot-frame">
+            <img id="showcaseImg" src="screenshots/studio_en.png" alt="VoiceBridge Studio English Voice Studio interface" width="1180" height="820" />
+          </div>
+          <p id="showcaseCaption" class="shot-caption">Voice Studio (EN) — 12 built-in voices, live 48 kHz waveform & measured F0 shift (RTF 0.74 PASS)</p>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metric-card"><b>~0.9 ms</b><span>AnimeDSP Formant Latency</span></div>
+          <div class="metric-card"><b>RTF 0.74</b><span>SOTA RVC v2 48 kHz Real-Time</span></div>
+          <div class="metric-card"><b>5 Vendors</b><span>NVIDIA · AMD · Intel · QCOM · Apple</span></div>
+          <div class="metric-card"><b>28 Gates</b><span>Automated CI & CDP Quality Audit</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Engineered Like a Pro Broadcast Audio Appliance</h2>
+          <p>Inspired by NVIDIA Broadcast / Maxine Audio SDK, built cleanly in native C++20 + Rust Tauri v2 with zero runtime Python dependency.</p>
+        </div>
+        <div class="card-grid-3">
+          <article class="card">
+            <span class="card-tag">C++20 SIDECAR</span>
+            <h3>Process-Isolated Real-Time Audio</h3>
+            <p>Dedicated <code>avb_host --ipc</code> audio process locks 48 kHz / 10 ms framing with lock-free SPSC ring buffers, 80 Hz Butterworth plosive filter, hysteresis VAD, and SOLA phase stitching.</p>
+          </article>
+          <article class="card">
+            <span class="card-tag">VOICE DNA</span>
+            <h3>Zero-Distortion Personalized Voices</h3>
+            <p>Measures your exact pitch distribution, formants, and vocal tract length (VTL) via 15s phonetic prompts to auto-generate 7 natural voices and 256-D norm-preserving RVC v2 blends.</p>
+          </article>
+          <article class="card">
+            <span class="card-tag">ADAPTIVE ML</span>
+            <h3>10s / 1min / 10min Four-Regime Router</h3>
+            <p>Automatically curates target recordings and selects Seed-VC Zero-Shot, Frozen-<code>enc_p</code> Few-Shot, or Full-Tune GAN training — fusing 768×768 DTW alignment at 0 ms overhead.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="gpus" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Universal Multi-Vendor GPU Acceleration</h2>
+          <p>Windows installers ship official ONNX Runtime DirectML 1.20.1 + DirectML.dll 1.15.2 with DXGI hybrid-GPU discrete auto-selection — zero CUDA or ROCm SDK required.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="gpu-table">
+            <thead>
+              <tr>
+                <th>Platform & GPU</th>
+                <th>Real-Time Inference (avb_host)</th>
+                <th>Offline Training (Python)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Windows · NVIDIA</b> (GTX 16xx / RTX 20–50)</td>
+                <td>ONNX DirectML (auto dGPU) / CUDA / TensorRT FP16</td>
+                <td>PyTorch <code>cu124</code> / <code>cu128</code></td>
+                <td><span class="pill-ok">Out of Box</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · AMD Radeon</b> (RX 5000–9000 & Ryzen iGPU)</td>
+                <td>ONNX DirectML (built-in) / AnimeDSP</td>
+                <td><code>torch-directml</code> (<code>--device dml</code>)</td>
+                <td><span class="pill-ok">Zero SDK</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · Intel</b> (Arc A/B, Core Ultra, Iris Xe / UHD)</td>
+                <td>ONNX DirectML (built-in) / OpenVINO GPU</td>
+                <td>PyTorch Intel XPU (<code>--device xpu</code>) / DirectML</td>
+                <td><span class="pill-ok">Zero SDK</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · Qualcomm Adreno</b> (Snapdragon X)</td>
+                <td>ONNX DirectML (D3D12) / AnimeDSP</td>
+                <td>DirectML / CPU</td>
+                <td><span class="pill-ok">Zero SDK</span></td>
+              </tr>
+              <tr>
+                <td><b>Linux · NVIDIA / AMD / Intel</b></td>
+                <td>CUDA / ROCm & MIGraphX / OpenVINO (<code>GPU_FP32</code>)</td>
+                <td>PyTorch CUDA / ROCm / Intel XPU</td>
+                <td><span class="pill-ok">OrtApi Native</span></td>
+              </tr>
+              <tr>
+                <td><b>macOS · Apple Silicon</b> (M1 / M2 / M3 / M4)</td>
+                <td>SOTA FP32 Parallel (RTF 0.74) / CoreML / AnimeDSP</td>
+                <td>PyTorch MPS (<code>--device mps</code>)</td>
+                <td><span class="pill-ok">Verified M2 Max</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Download VoiceBridge Studio v2.0.2</h2>
+          <p>Free, MIT-licensed native installers verified with SHA-256 checksums. No account, no subscription, no telemetry.</p>
+        </div>
+        <div class="dl-grid">
+          <div class="dl-card">
+            <h3>Windows 11 (x64)</h3>
+            <p>Built-in DirectML 1.20.1 + DirectML.dll for NVIDIA, AMD Radeon, Intel Arc/Iris & hybrid laptops. Optional TensorRT FP16.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_x64-setup.exe">Download .exe (NSIS)</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_x64_en-US.msi">Download .msi</a>
+            </div>
+          </div>
+          <div class="dl-card">
+            <h3>macOS (Apple Silicon)</h3>
+            <p>Native arm64 bundle with CoreAudio AUHAL, SOTA ONNX FP32 parallel scheduling, ad-hoc deep signing & BlackHole 2ch support.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_aarch64.dmg">Download .dmg (arm64)</a>
+            </div>
+          </div>
+          <div class="dl-card">
+            <h3>Linux (x64)</h3>
+            <p>Offline 48 kHz audition, benchmarking, CUDA/ROCm/OpenVINO GPU inference, and AI voice training out of the box.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_amd64.deb">Download .deb</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_amd64.AppImage">.AppImage</a>
+            </div>
+          </div>
+        </div>
+        <div class="verify-box">
+          # Verify download integrity via SHA256SUMS.txt · macOS first-launch quarantine clear:<br/>
+          shasum -a 256 -c SHA256SUMS.txt &nbsp;&amp;&amp;&nbsp; xattr -cr /Applications/VoiceBridgeStudio.app
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>Frequently Asked Questions</h2>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Does it work on AMD Radeon and Intel Arc GPUs without installing CUDA or ROCm?</summary>
+            <p>Yes. On Windows, VoiceBridge Studio bundles official Microsoft ONNX Runtime DirectML 1.20.1 and DirectML.dll 1.15.2. It uses DXGI to skip software renderers and automatically pick the discrete GPU on dual-GPU laptops — accelerating AMD Radeon, Intel Arc/Iris Xe, NVIDIA GTX/RTX, and Qualcomm Adreno immediately after installation.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How is privacy guaranteed? Does any audio leave my computer?</summary>
+            <p>Zero audio or telemetry ever leaves your machine. All real-time conversion, Voice DNA profiling, and RVC v2 training execute 100% locally with no cloud API keys and no open local HTTP ports.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How do I route converted audio into Discord, OBS, or games?</summary>
+            <p>On Windows (Path A), chain <code>Mic → NVIDIA Broadcast → VoiceBridge Studio → VB-Cable</code> and pick VB-Cable as your mic in Discord/OBS/games. On macOS, install BlackHole 2ch and set it as VoiceBridge Studio's output device.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>VoiceBridge Studio · MIT License · 100% Local Offline AI Voice Studio</span>
+      <div class="footer-links">
+        <a href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">GitHub Repo</a>
+        <a href="https://github.com/Years-Enron/voicebridge-studio/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="zh/">简体中文</a>
+        <a href="ru/">Русский</a>
+      </div>
+    </div>
+  </footer>
+  <script src="app.js" defer></script>
+</body>
+</html>

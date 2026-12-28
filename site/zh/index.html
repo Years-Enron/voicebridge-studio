@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceBridge Studio — 免费开源本地离线实时 AI 变声器（支持 NVIDIA / AMD / Intel / Mac）</title>
+  <meta name="description" content="100% 本地离线跨平台实时 AI 变声与专属自然音色（Voice DNA）工作台。基于 C++20 与 Tauri v2，内置 DirectML / CUDA / ROCm / OpenVINO 全厂商显卡加速，支持 Windows、macOS、Linux。" />
+  <meta name="keywords" content="实时AI变声器, 开源变声器, RVC v2 实时变声, AMD显卡变声器, DirectML变声, NVIDIA Broadcast 变声, Intel Arc 变声, Mac 变声器, Voice DNA 定制音色, 本地离线变声" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="theme-color" content="#84cc16" />
+
+  <link rel="canonical" href="https://years-enron.github.io/voicebridge-studio/zh/" />
+  <link rel="alternate" hreflang="en" href="https://years-enron.github.io/voicebridge-studio/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://years-enron.github.io/voicebridge-studio/zh/" />
+  <link rel="alternate" hreflang="ru" href="https://years-enron.github.io/voicebridge-studio/ru/" />
+  <link rel="alternate" hreflang="x-default" href="https://years-enron.github.io/voicebridge-studio/" />
+
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="stylesheet" href="../styles.css" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="VoiceBridge Studio" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:locale:alternate" content="ru_RU" />
+  <meta property="og:title" content="VoiceBridge Studio — 免费本地离线实时 AI 变声与 Voice DNA 工作台" />
+  <meta property="og:description" content="开箱支持 NVIDIA / AMD Radeon / Intel Arc / Apple Silicon 全厂商显卡加速。C++20 独立实时引擎，零云端上传，软件内置中英俄三语切换。" />
+  <meta property="og:url" content="https://years-enron.github.io/voicebridge-studio/zh/" />
+  <meta property="og:image" content="https://years-enron.github.io/voicebridge-studio/assets/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="VoiceBridge Studio — 全厂商显卡实时 AI 变声工作台" />
+  <meta name="twitter:description" content="100% 本地离线实时 RVC v2 与 Voice DNA 桌面软件，支持 Windows (DirectML/CUDA/TRT)、macOS 与 Linux。" />
+  <meta name="twitter:image" content="https://years-enron.github.io/voicebridge-studio/assets/og-card.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "VoiceBridge Studio",
+        "inLanguage": "zh-CN",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Windows 11, macOS 12+, Linux",
+        "softwareVersion": "2.0.2",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://years-enron.github.io/voicebridge-studio/zh/",
+        "downloadUrl": "https://github.com/Years-Enron/voicebridge-studio/releases/latest",
+        "codeRepository": "https://github.com/Years-Enron/voicebridge-studio",
+        "image": "https://years-enron.github.io/voicebridge-studio/assets/og-card.png",
+        "screenshot": "https://years-enron.github.io/voicebridge-studio/screenshots/studio_zh.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" },
+        "description": "100% 本地离线跨平台实时 AI 变声与专属自然音色工作台，支持 NVIDIA、AMD Radeon、Intel Arc 与 Apple Silicon GPU 硬件加速。"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "AMD 显卡和 Intel 显卡无需安装 CUDA 或 ROCm 也能用吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "可以。Windows 安装包内置微软官方 ONNX Runtime DirectML 1.20.1 与 DirectML.dll 1.15.2，并通过 DXGI 在双显卡笔记本上自动优选独显，开箱加速 AMD Radeon RX 5000–9000、Intel Arc/Iris Xe、NVIDIA GTX/RTX 与 Qualcomm Adreno。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "录音或声音数据会上传云端吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "绝不上传。VoiceBridge Studio 通过独立 C++20 音频侧车 100% 本地运行，无本地 HTTP 端口、无账号登录、无任何云端遥测。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="./">
+        <svg viewBox="0 0 180 180" fill="none" aria-hidden="true">
+          <defs><linearGradient id="navG" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#84cc16"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#a855f7"/></linearGradient></defs>
+          <rect x="4" y="4" width="172" height="172" rx="40" fill="#0d121d" stroke="url(#navG)" stroke-width="6"/>
+          <path d="M28 78 C 38 78, 42 62, 52 62 C 62 62, 66 82, 74 82 C 82 82, 84 46, 90 46 C 96 46, 98 82, 106 82 C 114 82, 118 62, 128 62 C 138 62, 142 78, 152 78" stroke="url(#navG)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M36 106 C 58 148, 122 148, 144 106" stroke="url(#navG)" stroke-width="13" stroke-linecap="round"/>
+        </svg>
+        <span>VoiceBridge Studio</span>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#features">核心能力</a>
+        <a href="#gpus">显卡兼容</a>
+        <a href="#download">免费下载</a>
+        <a href="#faq">常见问题</a>
+      </nav>
+      <div class="nav-actions">
+        <div class="lang-pills" aria-label="语言切换">
+          <a href="./" class="active" aria-current="page" hreflang="zh-CN">中文</a>
+          <a href="../" hreflang="en">EN</a>
+          <a href="../ru/" hreflang="ru">RU</a>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge">v2.0.2 · MIT 开源免费 · 100% 本地离线 · 内置中 / 英 / 俄三语</div>
+        <h1>为全系显卡打造的<span class="grad-text">实时 AI 变声工作台</span></h1>
+        <p class="hero-sub">
+          借鉴 NVIDIA Broadcast 进程隔离硬实时架构，融合 C++20 引擎、SOTA RVC v2、Voice DNA 专属自然音色与 DirectML / CUDA / ROCm / OpenVINO / Apple Silicon 全厂商加速。
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#download">免费下载 v2.0.2 安装包</a>
+          <a class="btn btn-secondary" href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">前往 GitHub 源码</a>
+        </div>
+        <div class="hero-meta">
+          <span>macOS Apple Silicon (.dmg)</span>
+          <span>Windows 11 x64 (.exe / .msi)</span>
+          <span>Linux x64 (.deb / .AppImage)</span>
+          <span>零云端上传</span>
+        </div>
+
+        <div class="showcase-shell">
+          <div class="shot-tabs" role="tablist" aria-label="实测界面预览">
+            <button type="button" class="shot-tab active" role="tab" aria-selected="true"
+              data-src="../screenshots/studio_zh.png"
+              data-alt="VoiceBridge Studio 中文声色工作台实测图"
+              data-caption="声色工作台（中文）— 12 款男/女/二次元/广播角色，内置 48 kHz 样本一键实听与实测 F0 偏移">声色工作台</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/voice_dna.png"
+              data-alt="VoiceBridge Studio Voice DNA 专属自然音色生成"
+              data-caption="专属自然音色（Voice DNA）— 实测声道长度 VTL 与音域，自动生成 7 款零失真定制音色与 RVC v2 融合配方">专属自然音色</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/routing_benchmark.png"
+              data-alt="VoiceBridge Studio 硬件体检与 ONNX 实时压测"
+              data-caption="声卡路由与压测 — 首启硬件体检与 SOTA ONNX 48 kHz 实测压测（RTF 0.7403 PASS）">声卡与压测</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/train_lab.png"
+              data-alt="VoiceBridge Studio AI 角色训练工坊"
+              data-caption="AI 角色训练工坊 — 10秒 / 1分钟 / 10分钟四档自动路由 + 768×768 平行 DTW 去泄漏融合">AI 训练工坊</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/studio_en.png"
+              data-alt="VoiceBridge Studio 英文界面"
+              data-caption="软件内置三语实时切换 — 英文界面（English）零刷新即时切换">English (EN)</button>
+            <button type="button" class="shot-tab" role="tab" aria-selected="false"
+              data-src="../screenshots/studio_ru.png"
+              data-alt="VoiceBridge Studio 俄文界面"
+              data-caption="软件内置三语实时切换 — 俄文界面（Русский）已通过 Chrome CDP 防溢出验证">Русский (RU)</button>
+          </div>
+          <div class="shot-frame">
+            <img id="showcaseImg" src="../screenshots/studio_zh.png" alt="VoiceBridge Studio 中文声色工作台实测图" width="1180" height="820" />
+          </div>
+          <p id="showcaseCaption" class="shot-caption">声色工作台（中文）— 12 款男/女/二次元/广播角色，内置 48 kHz 样本一键实听与实测 F0 偏移</p>
+        </div>
+
+        <div class="metrics-strip">
+          <div class="metric-card"><b>~0.9 ms</b><span>AnimeDSP 共振峰延迟</span></div>
+          <div class="metric-card"><b>RTF 0.74</b><span>SOTA RVC v2 48 kHz 实测</span></div>
+          <div class="metric-card"><b>全 5 大厂商</b><span>N 卡 · A 卡 · I 卡 · 骁龙 · Apple</span></div>
+          <div class="metric-card"><b>28 项门禁</b><span>CI + Chrome CDP 自动化复核</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>专业广电级硬实时架构</h2>
+          <p>原生 C++20 侧车进程与 Tauri v2 桌面壳解耦，零本地 HTTP 端口、零运行期 Python 依赖。</p>
+        </div>
+        <div class="card-grid-3">
+          <article class="card">
+            <span class="card-tag">C++20 独立引擎</span>
+            <h3>进程隔离硬实时音频管线</h3>
+            <p>独立 <code>avb_host --ipc</code> 锁定 48 kHz / 10 ms 帧长，内置无锁 SPSC 环形缓冲、80 Hz 巴特沃斯防喷麦滤镜、滞回 VAD 门控与 SOLA 相位拼接。</p>
+          </article>
+          <article class="card">
+            <span class="card-tag">VOICE DNA</span>
+            <h3>告别花栗鼠：千人千面自然音色</h3>
+            <p>按 15 秒语音学提词器实测个人基频分布与声道长度（VTL），自动换算防失真共振峰限幅并融合 256 维 VCTK 真人声纹。</p>
+          </article>
+          <article class="card">
+            <span class="card-tag">四档自适应训练</span>
+            <h3>10 秒 / 1 分钟 / 10 分钟全场景路由</h3>
+            <p>自动质检任意目标素材并选择零样本、冻结 <code>enc_p</code> Few-Shot 或全量对抗微调，以 0 ms 推理开销代数融合 768×768 DTW 去泄漏矩阵。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="gpus" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>全厂商常见 GPU 开箱即用</h2>
+          <p>Windows 安装包直接内置官方 ONNX Runtime DirectML 1.20.1 与 DirectML.dll 1.15.2，并通过 DXGI 自动优选双显卡笔记本中的独显，免装 CUDA / ROCm。</p>
+        </div>
+        <div class="table-wrap">
+          <table class="gpu-table">
+            <thead>
+              <tr>
+                <th>硬件平台</th>
+                <th>实时推理引擎（avb_host）</th>
+                <th>离线微调训练（Python）</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Windows · NVIDIA</b>（GTX 16xx / RTX 20–50）</td>
+                <td>ONNX DirectML（自动选独显）/ CUDA / TensorRT FP16</td>
+                <td>PyTorch <code>cu124</code> / <code>cu128</code></td>
+                <td><span class="pill-ok">开箱即用</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · AMD Radeon</b>（RX 5000–9000 与核显）</td>
+                <td>ONNX DirectML（默认内置）/ AnimeDSP</td>
+                <td><code>torch-directml</code>（<code>--device dml</code>）</td>
+                <td><span class="pill-ok">免装 ROCm</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · Intel</b>（Arc A/B、Core Ultra、Iris Xe）</td>
+                <td>ONNX DirectML（默认内置）/ OpenVINO GPU</td>
+                <td>PyTorch Intel XPU（<code>--device xpu</code>）/ DirectML</td>
+                <td><span class="pill-ok">免装工具链</span></td>
+              </tr>
+              <tr>
+                <td><b>Windows · Qualcomm Adreno</b>（骁龙 X）</td>
+                <td>ONNX DirectML（D3D12）/ AnimeDSP</td>
+                <td>DirectML / CPU</td>
+                <td><span class="pill-ok">免装 SDK</span></td>
+              </tr>
+              <tr>
+                <td><b>Linux · NVIDIA / AMD / Intel</b></td>
+                <td>CUDA / ROCm & MIGraphX / OpenVINO（<code>GPU_FP32</code>）</td>
+                <td>PyTorch CUDA / ROCm / Intel XPU</td>
+                <td><span class="pill-ok">OrtApi 原生</span></td>
+              </tr>
+              <tr>
+                <td><b>macOS · Apple Silicon</b>（M1 / M2 / M3 / M4）</td>
+                <td>SOTA FP32 并行（RTF 0.74）/ CoreML / AnimeDSP</td>
+                <td>PyTorch MPS（<code>--device mps</code>）</td>
+                <td><span class="pill-ok">M2 Max 实测</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>下载 VoiceBridge Studio v2.0.2</h2>
+          <p>MIT 协议永久免费开源，附完整 SHA-256 校验和，无需账号、无广告、无数据采集。</p>
+        </div>
+        <div class="dl-grid">
+          <div class="dl-card">
+            <h3>Windows 11 (x64)</h3>
+            <p>内置 DirectML 1.20.1 与 DirectML.dll，支持 NVIDIA、AMD Radeon、Intel 显卡与双显卡独显自动优选，可选 TensorRT FP16。</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_x64-setup.exe">下载 .exe (NSIS)</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_x64_en-US.msi">下载 .msi</a>
+            </div>
+          </div>
+          <div class="dl-card">
+            <h3>macOS (Apple Silicon)</h3>
+            <p>原生 arm64 安装包，内置 CoreAudio、SOTA ONNX 并行调度、Ad-hoc 深度签名，配合 BlackHole 2ch 直连会议与游戏。</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_aarch64.dmg">下载 .dmg (arm64)</a>
+            </div>
+          </div>
+          <div class="dl-card">
+            <h3>Linux (x64)</h3>
+            <p>开箱支持离线 48 kHz 试听、性能压测、CUDA / ROCm / OpenVINO 显卡推理与 AI 训练工坊。</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_amd64.deb">下载 .deb</a>
+              <a class="btn btn-secondary btn-sm" href="https://github.com/Years-Enron/voicebridge-studio/releases/download/v2.0.2/VoiceBridgeStudio_2.0.2_amd64.AppImage">.AppImage</a>
+            </div>
+          </div>
+        </div>
+        <div class="verify-box">
+          # 校验安装包完整性 · macOS 首次启动清除浏览器隔离标记：<br/>
+          shasum -a 256 -c SHA256SUMS.txt &nbsp;&amp;&amp;&nbsp; xattr -cr /Applications/VoiceBridgeStudio.app
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="sec-head">
+          <h2>常见问题</h2>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>AMD 显卡和 Intel 显卡无需安装 CUDA / ROCm 也能硬件加速吗？</summary>
+            <p>可以。Windows 安装包内置微软官方 ONNX Runtime DirectML 1.20.1 与 DirectML.dll 1.15.2，启动时通过 DXGI 跳过软件渲染器并自动挑选双显卡笔记本中的独显，安装即可加速 AMD、Intel、NVIDIA 与 Qualcomm 显卡。</p>
+          </details>
+          <details class="faq-item">
+            <summary>我的声音和录音会上传到任何服务器吗？</summary>
+            <p>不会。全部实时变声、Voice DNA 声纹建模与 RVC v2 训练均在你的电脑本地完成，零云端通信、零本地 HTTP 监听端口。</p>
+          </details>
+          <details class="faq-item">
+            <summary>如何接到 Discord、OBS、微信或游戏语音里使用？</summary>
+            <p>Windows 推荐串联 <code>麦克风 → NVIDIA Broadcast → VoiceBridge Studio → VB-Cable</code>，然后在游戏/OBS 中把麦克风设为 VB-Cable；macOS 安装 BlackHole 2ch 并在应用输出选择 BlackHole 即可。</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>VoiceBridge Studio · MIT 开源协议 · 100% 本地离线 AI 变声工作台</span>
+      <div class="footer-links">
+        <a href="https://github.com/Years-Enron/voicebridge-studio" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://github.com/Years-Enron/voicebridge-studio/releases" target="_blank" rel="noopener">版本发布</a>
+        <a href="../">English</a>
+        <a href="../ru/">Русский</a>
+      </div>
+    </div>
+  </footer>
+  <script src="../app.js" defer></script>
+</body>
+</html>

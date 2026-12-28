@@ -1,0 +1,16 @@
+{
+  "name": "VoiceBridge Studio",
+  "short_name": "VoiceBridge",
+  "description": "100% local offline real-time AI voice changer & adaptive Voice DNA studio for Windows, macOS, and Linux.",
+  "start_url": "/voicebridge-studio/",
+  "display": "standalone",
+  "background_color": "#070b12",
+  "theme_color": "#84cc16",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

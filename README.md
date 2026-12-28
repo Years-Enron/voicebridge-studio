@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="README.ru.md">Русский</a>
+  <b>简体中文</b> · <a href="README.en.md">English</a> · <a href="README.ru.md">Русский</a> · <a href="https://years-enron.github.io/voicebridge-studio/zh/">官方主页 Website</a>
 </p>
 
 <p align="center">
