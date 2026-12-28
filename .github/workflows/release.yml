@@ -1,0 +1,228 @@
+name: Release — Cross-Platform Build, Free Signing & Provenance
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag (e.g. v2.0.0)"
+        required: true
+        default: "v2.0.0"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+  artifact-metadata: write
+
+jobs:
+  build-macos:
+    name: Build macOS (arm64 .dmg)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Optional Apple Developer ID Certificate Import (when secrets provided)
+        if: ${{ secrets.APPLE_CERTIFICATE != '' }}
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          CERT_PATH="$RUNNER_TEMP/certificate.p12"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$CERT_PATH"
+          security create-keychain -p "ci-temp-pass" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "ci-temp-pass" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+      - name: Build avb_host + CTest + VoiceBridgeStudio.app & .dmg
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          bash scripts/build_app_mac.sh
+          ctest --test-dir build --output-on-failure
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-arm64
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (x64 NSIS & MSI)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Build avb_host.exe + CTest + Windows Installers
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\build_app_windows.ps1
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Stage unsigned Windows installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Copy-Item src-tauri\target\release\bundle\nsis\*.exe dist-win\ -ErrorAction SilentlyContinue
+          Copy-Item src-tauri\target\release\bundle\msi\*.msi dist-win\ -ErrorAction SilentlyContinue
+
+      - name: Upload unsigned Windows archive for SignPath (when configured)
+        id: upload_unsigned_win
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORG_ID != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned-for-signpath
+          path: dist-win/*
+          retention-days: 1
+
+      - name: Optional Free SignPath Foundation OSS Authenticode Signing
+        if: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORG_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'voicebridge-studio' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload_unsigned_win.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-win
+
+      - name: Upload Windows installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64
+          path: |
+            dist-win/*.exe
+            dist-win/*.msi
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (x64 .deb & .AppImage)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux Tauri build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Build avb_host + CTest + Linux packages
+        run: |
+          bash scripts/build_app_linux.sh --bundles deb,appimage
+          ctest --test-dir build --output-on-failure
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-x64
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+  sign-attest-and-release:
+    name: Free Sigstore Signing, SLSA Attestation & GitHub Release
+    needs: [build-macos, build-windows, build-linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all platform installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Install Sigstore Cosign (100% Free OIDC Keyless Signing)
+        uses: sigstore/cosign-installer@v3
+
+      - name: Keyless-sign release checksums & binaries via Sigstore OIDC
+        working-directory: release-assets
+        run: |
+          for f in *; do
+            [ -f "$f" ] || continue
+            cosign sign-blob --yes --bundle "${f}.sigstore.json" "$f"
+          done
+
+      - name: Generate GitHub SLSA Level 3 Build Provenance Attestation (100% Free)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release-assets/*.dmg
+            release-assets/*.exe
+            release-assets/*.msi
+            release-assets/*.deb
+            release-assets/*.AppImage
+            release-assets/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
+          name: "VoiceBridge Studio ${{ github.event.inputs.tag_name || github.ref_name }}"
+          generate_release_notes: true
+          body: |
+            ## VoiceBridge Studio — Cross-Platform Release
+
+            ### Free Cryptographic Verification (SLSA + Sigstore)
+            Every installer in this release is signed for free via **GitHub Build Provenance Attestation** and **Sigstore Cosign OIDC keyless bundles**:
+            ```bash
+            # 1. Verify official GitHub build provenance (requires GitHub CLI `gh`)
+            gh attestation verify VoiceBridgeStudio_*.dmg --owner ${{ github.repository_owner }}
+
+            # 2. Verify SHA-256 checksums
+            sha256sum -c SHA256SUMS.txt
+            ```
+
+            ### Platform Installation Notes
+            - **macOS (Apple Silicon arm64)**: Free builds use Apple ad-hoc deep signing (`codesign --verify --deep --strict`). On first launch after dragging to `/Applications`, clear the browser quarantine attribute:
+              ```bash
+              xattr -cr /Applications/VoiceBridgeStudio.app
+              ```
+            - **Windows 11 (x64 + RTX 5070 Ti `sm_120`)**: Install the `.exe` (NSIS) or `.msi` package. For Path A noise-cancelled routing, route `Mic -> NVIDIA Broadcast -> VoiceBridge Studio -> VB-Cable`.
+            - **Linux (x64)**: Install `.deb` or run `.AppImage` (offline WAV audition, benchmark, and AI training work out of the box; live PipeWire capture seam is reserved in `cpp/src/linux_audio_bridge.cpp`).
+          files: release-assets/*

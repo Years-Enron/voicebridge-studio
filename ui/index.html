@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VoiceBridge Studio — 实时多风格智能变声工作台</title>
+<link rel="stylesheet" href="styles/tokens.css" />
+<link rel="stylesheet" href="styles/layout.css" />
+<link rel="stylesheet" href="styles/components.css" />
+</head>
+<body>
+<div class="app-shell">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 32 32" width="22" height="22" fill="none" stroke="#081002" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.8 14 C 6.6 14, 7.6 10.8, 9.4 10.8 C 11.2 10.8, 11.8 14.6, 13.2 14.6 C 14.6 14.6, 15.0 7.6, 16.0 7.6 C 17.0 7.6, 17.4 14.6, 18.8 14.6 C 20.2 14.6, 20.8 10.8, 22.6 10.8 C 24.4 10.8, 25.4 14, 27.2 14"/>
+          <path d="M6.6 18.6 C 10.2 25.2, 21.8 25.2, 25.4 18.6" stroke-width="2.9"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>VoiceBridge Studio</h1>
+        <span>v2.0 全风格实时声色工作台</span>
+      </div>
+    </div>
+
+    <nav class="nav-list">
+      <button class="nav-item active" aria-current="page" onclick="switchPage('studio', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+        <span>声色工作台</span>
+      </button>
+      <button class="nav-item" onclick="switchPage('dna', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="M2 9c6.667 6 13.333 0 20 6"/></svg>
+        <span>专属自然音色</span>
+      </button>
+      <button class="nav-item" onclick="switchPage('routing', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+        <span>声卡路由与压测</span>
+      </button>
+      <button class="nav-item" onclick="switchPage('train', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg>
+        <span>AI 角色训练工坊</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-spacer"></div>
+
+    <!-- ALWAYS-ON LIVE AUDIO DOCK -->
+    <div class="live-dock">
+      <div class="dock-status">
+        <span class="status-pill"><span id="dockDot" class="dot"></span><span id="dockState">待机 STANDBY</span></span>
+        <span id="dockEngineTag" style="font-family:var(--mono);font-size:10px;">DSP-ANIME</span>
+      </div>
+      <div class="dock-metrics">
+        <div class="dock-metric-box">延迟<b id="dockLatency">0.00 ms</b></div>
+        <div class="dock-metric-box">RTF<b id="dockRtf">0.000</b></div>
+      </div>
+      <button id="toggleRunBtn" class="btn-live-main" onclick="toggleEngine()">启动实时麦克风</button>
+      <div class="dock-mini-row">
+        <button id="bypassBtn" class="btn-ghost" disabled onclick="toggleBypass()">原声对比</button>
+        <button id="resetBtn" class="btn-ghost" disabled onclick="sendReset()">重置状态</button>
+      </div>
+      <div id="liveError" class="dock-error"></div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="content">
+    <!-- FIRST-RUN HARDWARE PREFLIGHT BAR (DEBT-05) -->
+    <div id="preflightBar" class="preflight-bar" role="region" aria-label="硬件与模型环境自检">
+      <div class="pf-head">
+        <span class="pf-title" id="preflightTitle">正在体检声卡与 AI 模型环境...</span>
+        <div class="btn-row">
+          <button type="button" class="btn-sec" id="preflightRetryBtn" onclick="runPreflightCheck(true)">重新体检</button>
+          <button type="button" class="btn-sec" id="preflightCloseBtn" onclick="collapsePreflightPanel()">收起</button>
+        </div>
+      </div>
+      <div class="pf-list" id="preflightList"></div>
+    </div>
+
+    <!-- PAGE 1: VOICE STUDIO -->
+    <section id="page-studio" class="page active">
+      <div class="page-header">
+        <div class="page-title">
+          <h2>声色工作台</h2>
+          <p>支持男声、女声、二次元、卡通与广播质感，点任意声色卡片即可用内置男女样本一键实听</p>
+        </div>
+        <div class="header-chips">
+          <button type="button" class="preflight-chip" id="preflightChip" onclick="togglePreflightPanel()">环境体检中...</button>
+          <span class="platform-chip" id="platformBadge">探测平台中...</span>
+        </div>
+      </div>
+
+      <!-- HERO VISUALIZER & BUILT-IN PRESET AUDIO TESTER -->
+      <div class="hero-panel">
+        <div class="hero-top">
+          <div class="active-role-info">
+            <div class="role-orb" id="activeOrb">✨</div>
+            <div class="active-role-meta">
+              <h3 id="activeRoleName">甜美二次元女生</h3>
+              <div class="meta-tags">
+                <span class="tag-pill" id="activePitchTag">Pitch +9.5 st</span>
+                <span class="tag-pill" id="activeFormantTag">Formant +2.5 st</span>
+                <span class="tag-pill" id="activeF0Result">点击试听查看真实 F0 偏移</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="sample-bar">
+            <div class="seg-group">
+              <button class="seg-btn active" id="sampleMaleBtn" onclick="selectPresetSample('male_zh')">内置男声样本</button>
+              <button class="seg-btn" id="sampleFemaleBtn" onclick="selectPresetSample('female_zh')">内置女声样本</button>
+            </div>
+            <button class="btn-play-orig" id="playOrigBtn" onclick="playOriginalPreset()">▶ 听原声</button>
+            <button class="btn-play-vc" id="playVcBtn" onclick="runQuickPresetAudition()">▶ 一键试听当前声色</button>
+            <button class="btn-play-orig" id="stopAudioBtn" style="display:none;" onclick="stopAuditionPlayback()">⏹ 停止</button>
+          </div>
+        </div>
+
+        <div class="wave-status-bar">
+          <span class="wave-overlay-label" id="waveCaption">内置 48 kHz 预设样本就绪 · 支持实时波形与试听预览</span>
+        </div>
+        <div class="wave-stage">
+          <canvas id="waveCanvas"></canvas>
+        </div>
+
+        <div class="vu-strip">
+          <div class="vu-item">
+            <div class="vu-head"><span>输入电平 IN</span><span id="inDbVal">-120.0 dBFS</span></div>
+            <div class="vu-track"><div class="vu-fill" id="inMeter"></div></div>
+          </div>
+          <div class="vu-item">
+            <div class="vu-head"><span>输出电平 OUT</span><span id="outDbVal">-120.0 dBFS</span></div>
+            <div class="vu-track"><div class="vu-fill out" id="outMeter"></div></div>
+          </div>
+          <div class="vad-badge"><span id="vadDot" class="dot"></span><span id="vadLabel">静音门控待机</span></div>
+        </div>
+      </div>
+
+      <!-- MULTI-ROLE GALLERY -->
+      <div class="section-bar">
+        <div class="filter-pills">
+          <button class="filter-pill active" onclick="filterRoles('all', this)">全部声色 (12)</button>
+          <button class="filter-pill" onclick="filterRoles('female', this)">女声系列</button>
+          <button class="filter-pill" onclick="filterRoles('male', this)">男声系列</button>
+          <button class="filter-pill" onclick="filterRoles('cartoon', this)">卡通 / 角色</button>
+          <button class="filter-pill" onclick="filterRoles('studio', this)">电台 / 原声</button>
+        </div>
+      </div>
+
+      <div class="voice-grid" id="voiceGrid"></div>
+
+      <!-- COMPACT STUDIO FADER RACK -->
+      <div class="card">
+        <div class="card-title">
+          <span>精细声学调音台（运行中拖动实时生效）</span>
+          <button class="btn-sec" onclick="saveCurrentConfig()">保存为默认配置</button>
+        </div>
+        <div class="fader-grid">
+          <div>
+            <div class="fader-head"><label for="pitchSlider">音高偏移 Pitch Shift（负值变低沉男声 · 正值变女声/卡通）</label><span class="fader-val" id="pitchVal">+9.5 st</span></div>
+            <input type="range" id="pitchSlider" min="-12" max="16" step="0.5" value="9.5" oninput="onTuneChange()" />
+          </div>
+          <div>
+            <div class="fader-head"><label for="formantSlider">声道共振峰 Formant Shift（独立塑形喉腔大小，防失真）</label><span class="fader-val" id="formantVal">+2.50 st</span></div>
+            <input type="range" id="formantSlider" min="-6" max="6" step="0.25" value="2.5" oninput="onTuneChange()" />
+          </div>
+          <div>
+            <div class="fader-head"><label for="dryWetSlider">干湿混合 Dry / Wet</label><span class="fader-val" id="dryWetVal">100%</span></div>
+            <input type="range" id="dryWetSlider" min="0" max="1" step="0.05" value="1.0" oninput="onTuneChange()" />
+          </div>
+          <div>
+            <div class="fader-head"><label for="gainSlider">输出增益 Output Gain（带软限幅防削波）</label><span class="fader-val" id="gainVal">0.0 dB</span></div>
+            <input type="range" id="gainSlider" min="-12" max="12" step="0.5" value="0.0" oninput="onTuneChange()" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 1B: USER-ADAPTIVE NATURAL VOICE DESIGNER (VOICE DNA) -->
+    <section id="page-dna" class="page">
+      <div class="page-header">
+        <div class="page-title">
+          <h2>专属自然音色生成（Voice DNA 声纹自适应）</h2>
+          <p>只需 5 秒自然说话，实测你的基频分布、共振峰与声道长度（VTL），自动为你换算零失真参数并融合 256 维 RVC v2 真人声纹</p>
+        </div>
+      </div>
+
+      <div class="dna-hero">
+        <div class="card-title" style="margin-bottom:6px;">
+          <span>步骤 1：按语音学提词器采集真实声纹（闭合元音三角 + 四声极值 + 清辅音）</span>
+          <span class="tag-pill" id="dnaSourceBadge">尚未采集声纹</span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <div class="seg-group">
+            <button class="seg-btn active" id="promptTier1Btn" onclick="selectPromptTier('tier1_core_15s')">15 秒核心校准稿（必读）</button>
+            <button class="seg-btn" id="promptTier2Btn" onclick="selectPromptTier('tier2_extended_45s')">45 秒全特征扩展稿</button>
+          </div>
+          <span style="font-size:11px;color:var(--text-2);" id="promptPurpose">覆盖 /a,i,u,y/ 元音角、四声极值与清擦送气音，同时支持双端平行 DTW 对齐</span>
+        </div>
+        <div class="prompter-box" id="prompterBox"></div>
+        <div class="dna-actions">
+          <button class="btn-primary" id="dnaRecordBtn" onclick="recordAndAnalyzeVoice()">🎙️ 按提词器录制声纹 (15 秒)</button>
+          <button class="btn-sec" id="dnaSampleMaleBtn" onclick="analyzeVoiceSource('male_zh')">用内置男声样本生成</button>
+          <button class="btn-sec" id="dnaSampleFemaleBtn" onclick="analyzeVoiceSource('female_zh')">用内置女声样本生成</button>
+          <button class="btn-sec" id="dnaPlayRawBtn" style="display:none;" onclick="playDnaSourceAudio()">▶ 回放采样原声</button>
+        </div>
+        <div class="dna-progress" id="dnaProgress"><div class="dna-progress-fill" id="dnaProgressFill"></div></div>
+
+        <div id="dnaProfilePanel" style="display:none;">
+          <div class="dna-metrics-grid">
+            <div class="dna-stat"><span>声纹生理分型</span><b id="dnaClassLabel">-</b><small id="dnaMethodLabel">-</small></div>
+            <div class="dna-stat"><span>中心基频 F0</span><b id="dnaF0Med">- Hz</b><small id="dnaF0Range">音域 -</small></div>
+            <div class="dna-stat"><span>估算声道长度 VTL</span><b id="dnaVtl">- cm</b><small id="dnaFormants">F1/F2/F3 -</small></div>
+            <div class="dna-stat"><span>清晰度 HNR / 质心</span><b id="dnaHnr">- dB</b><small id="dnaCentroid">质心 -</small></div>
+            <div class="dna-stat"><span>底噪 / 推荐 VAD 门限</span><b id="dnaVad">- dBFS</b><small id="dnaGain">建议增益 -</small></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>步骤 2：风格偏好微调（实时重算 7 款为你定制的自然音色与 RVC v2 融合配方）</span>
+          <button class="btn-sec" id="dnaRegenBtn" onclick="regenerateDnaVoices()">按当前偏好重算音色</button>
+        </div>
+        <div class="fader-grid" style="grid-template-columns:repeat(3,1fr);">
+          <div>
+            <div class="fader-head"><label for="dnaNatSlider">自然真实度（防花栗鼠限幅）</label><span class="fader-val" id="dnaNatVal">85%</span></div>
+            <input type="range" id="dnaNatSlider" min="0.3" max="1.0" step="0.05" value="0.85" oninput="updateDnaSliderLabels()" />
+          </div>
+          <div>
+            <div class="fader-head"><label for="dnaWarmSlider">声线温暖度（低沉 ↔ 清透）</label><span class="fader-val" id="dnaWarmVal">0%</span></div>
+            <input type="range" id="dnaWarmSlider" min="-1" max="1" step="0.1" value="0" oninput="updateDnaSliderLabels()" />
+          </div>
+          <div>
+            <div class="fader-head"><label for="dnaBrightSlider">明亮度 / 年轻感</label><span class="fader-val" id="dnaBrightVal">0%</span></div>
+            <input type="range" id="dnaBrightSlider" min="-1" max="1" step="0.1" value="0" oninput="updateDnaSliderLabels()" />
+          </div>
+        </div>
+      </div>
+
+      <div id="dnaVoicesEmpty" class="card" style="text-align:center;color:var(--text-2);padding:28px;">
+        点击上方「按提词器录制声纹」或「内置男/女声样本」，系统将根据你的生理声纹自动生成 7 款自然不失真的专属音色卡片。
+      </div>
+      <div class="dna-voice-grid" id="dnaVoiceGrid"></div>
+    </section>
+
+    <!-- PAGE 2: ROUTING & LAB -->
+    <section id="page-routing" class="page">
+      <div class="page-header">
+        <div class="page-title">
+          <h2>声卡路由、自定义试听与性能压测</h2>
+          <p>Mac 直连 CoreAudio / BlackHole 2ch · Windows 串联 NVIDIA Broadcast 降噪麦 + VB-Cable</p>
+        </div>
+        <button type="button" class="btn-sec" onclick="runPreflightCheck(true)">环境硬件自检</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <span>音频路由与推理引擎</span>
+            <button class="btn-sec" onclick="refreshDevices()">刷新声卡</button>
+          </div>
+          <label class="fld" for="inputDevice">输入麦克风（Windows 推荐 NVIDIA Broadcast）</label>
+          <select id="inputDevice"></select>
+          <label class="fld" for="outputDevice">输出设备（戴耳机选扬声器；推给游戏/OBS 选虚拟麦）</label>
+          <select id="outputDevice"></select>
+
+          <label class="fld">底层推理引擎</label>
+          <div class="engine-pills">
+            <button class="engine-pill selected" data-backend="dsp-anime" onclick="selectBackend(this)">
+              多风格 DSP 引擎
+              <small>反向插值共振峰 · ~0.9ms</small>
+            </button>
+            <button class="engine-pill" data-backend="onnx" onclick="selectBackend(this)">
+              ONNX 神经引擎
+              <small>Mac CoreML / 跨平台自训</small>
+            </button>
+            <button class="engine-pill" data-backend="tensorrt" onclick="selectBackend(this)">
+              TensorRT FP16
+              <small>Windows RTX 5070 Ti sm_120</small>
+            </button>
+            <button class="engine-pill" data-backend="passthrough" onclick="selectBackend(this)">
+              干声环回测试
+              <small>零处理 · 测声卡基础延迟</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span id="benchCardTitle">硬件实时性能压测（按当前配置 Hop 预算）</span></div>
+          <p style="font-size:12px;color:var(--text-2);margin:0 0 12px;">连续跑多帧真实 48 kHz 语音块，验证 P95 延迟与 RTF 是否稳定达标。</p>
+          <div class="btn-row" style="margin-bottom:12px;">
+            <button class="btn-primary" id="benchRunBtn" onclick="runBenchmark()">运行实时性能压测</button>
+          </div>
+          <pre id="benchOut" class="console">点击按钮测量当前选定后端的真实耗时...</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>自定义台词 / 本地 WAV 对比试听</span></div>
+        <div class="grid-2">
+          <div>
+            <label class="fld" for="ttsText">自定义测试台词（macOS 自动合成 48 kHz 人声）</label>
+            <input type="text" id="ttsText" value="你好，欢迎测试全风格实时变声效果，无论是磁性男低音还是元气女声都很清晰。" />
+          </div>
+          <div>
+            <label class="fld" for="inWavPath">或指定本地 WAV 文件路径（留空则用左侧台词）</label>
+            <div class="path-row">
+              <input type="text" id="inWavPath" placeholder="/path/to/voice.wav（自动转 48 kHz）" />
+              <button type="button" class="btn-browse" onclick="pickPathFor('inWavPath','file','选择本地测试音频')">浏览...</button>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row" style="margin-bottom:12px;">
+          <button class="btn-primary" id="customAuditionBtn" onclick="runCustomAudition()">转换并对比 A/B</button>
+        </div>
+        <div id="customAuditionPlayers" style="display:none;">
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div><label class="fld">原声输入</label><audio id="audioIn" controls></audio></div>
+            <div><label class="fld">变声输出</label><audio id="audioOut" controls></audio></div>
+          </div>
+          <pre id="auditionReport" class="console"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE 3: ADAPTIVE TARGET VOICE ML STUDIO (0s / 10s / 1min / 10min) -->
+    <section id="page-train" class="page">
+      <div class="page-header">
+        <div class="page-title">
+          <h2>AI 目标音色自适应工坊（10 秒 / 1 分钟 / 10 分钟全场景路由）</h2>
+          <p>自动质检任意目标录音、按有效纯净时长选择零样本 / 冻结 enc_p Few-Shot / 全量对抗微调，并支持源+目标平行 DTW 768 维去泄漏融合</p>
+        </div>
+        <button class="btn-sec" onclick="startJob('download_sota')">拉取 SOTA 基础底座</button>
+      </div>
+
+      <!-- STEP 1: TARGET CURATOR & 4-REGIME AUTO ROUTER -->
+      <div class="card">
+        <div class="card-title">
+          <span>步骤 1：导入目标音色（单文件或文件夹，10 秒到 10 分钟均可）→ 自动体检与档位路由</span>
+          <span class="tag-pill" id="curateRegimeBadge">等待体检目标音色</span>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="fld" for="targetInputPath">目标音色音频文件或目录（支持 WAV/MP3/FLAC/M4A）</label>
+            <div class="path-row">
+              <input type="text" id="targetInputPath" value="assets/presets/preset_female_zh_48k.wav" />
+              <button type="button" class="btn-browse" onclick="pickPathFor('targetInputPath','file','选择目标音频文件')">文件...</button>
+              <button type="button" class="btn-browse" onclick="pickPathFor('targetInputPath','dir','选择目标音频目录')">目录...</button>
+            </div>
+          </div>
+          <div>
+            <label class="fld" for="curatedOutDir">净化切片与黄金参考输出目录</label>
+            <div class="path-row">
+              <input type="text" id="curatedOutDir" value="data/curated_target" />
+              <button type="button" class="btn-browse" onclick="pickPathFor('curatedOutDir','dir','选择净化切片输出目录')">浏览...</button>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" id="curateBtn" onclick="runTargetCurator()">1. 质检净化目标音频并识别最优 AI 策略</button>
+          <button class="btn-sec" id="playGoldenBtn" style="display:none;" onclick="playGoldenTarget()">▶ 听自动提纯的 12 秒黄金参考段</button>
+        </div>
+        <div class="regime-banner" id="curateResultBox"></div>
+      </div>
+
+      <!-- STEP 2: SOURCE-TARGET DUAL ALIGNMENT (QUANTILE F0 + PARALLEL DTW RIDGE 768) -->
+      <div class="card">
+        <div class="card-title">
+          <span>步骤 2：双端声学与特征对齐（采集当前人 + 目标人，消除源音色泄漏与高音破音）</span>
+          <span class="tag-pill" id="alignModeBadge">未对齐</span>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="fld" for="alignSourceWav">当前使用者声纹 WAV（推荐在「专属自然音色」录 15 秒核心稿）</label>
+            <div class="path-row">
+              <input type="text" id="alignSourceWav" value="assets/presets/preset_male_zh_48k.wav" />
+              <button type="button" class="btn-browse" onclick="pickPathFor('alignSourceWav','file','选择使用者声纹 WAV')">浏览...</button>
+            </div>
+          </div>
+          <div>
+            <label class="fld" for="alignTargetWav">目标音色 WAV（平行朗读稿，或步骤 1 提纯的黄金参考段）</label>
+            <div class="path-row">
+              <input type="text" id="alignTargetWav" value="assets/presets/preset_female_zh_48k.wav" />
+              <button type="button" class="btn-browse" onclick="pickPathFor('alignTargetWav','file','选择目标音色 WAV')">浏览...</button>
+            </div>
+          </div>
+        </div>
+        <label class="check-row" for="alignParallelChk">
+          <input type="checkbox" id="alignParallelChk" />
+          <span>双方朗读了同一段「15 秒核心提词稿」— 启用平行 DTW 帧对齐 + 768×768 岭回归特征去泄漏矩阵（0 ms 额外推理延迟）</span>
+        </label>
+        <div class="btn-row">
+          <button class="btn-primary" id="alignBtn" onclick="runDualAlignment()">2. 计算双端分位数 F0 曲线与 768 维特征适配器</button>
+          <button class="btn-sec" id="applyAlignBtn" style="display:none;" onclick="applyAlignmentToStudio()">应用校准参数（含安全音域与清辅音保护）</button>
+        </div>
+        <div class="regime-banner" id="alignResultBox"></div>
+      </div>
+
+      <!-- STEP 3: UNIFIED EXECUTION (ADAPTIVE FEW-SHOT/FULL-TUNE + ZERO-SHOT + DIRECT PTH + TRT) -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title"><span>步骤 3A：自适应 RVC v2 微调并融合适配器导出 ONNX</span></div>
+          <div class="grid-2">
+            <div>
+              <label class="fld" for="adaptiveRegime">训练策略（由步骤 1 自动推荐）</label>
+              <select id="adaptiveRegime">
+                <option value="auto">auto（按有效时长自动选择）</option>
+                <option value="fewshot">fewshot（1 分钟：冻结 enc_p + 音高增强防过拟合）</option>
+                <option value="fulltune">fulltune（3–10 分钟：全量 MPD/MSD 对抗微调）</option>
+              </select>
+            </div>
+            <div>
+              <label class="fld" for="trainDevice">训练加速设备</label>
+              <select id="trainDevice">
+                <option value="auto">auto（自动选 CUDA / Apple MPS）</option>
+                <option value="mps">mps（Mac Apple Silicon）</option>
+                <option value="cuda">cuda（Windows RTX 5070 Ti）</option>
+                <option value="cpu">cpu</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div><label class="fld" for="trainEpochs">Epochs（0 = 按档位自动决定）</label><input type="number" id="trainEpochs" value="0" min="0" /></div>
+            <div><label class="fld" for="trainBatch">Batch Size</label><input type="number" id="trainBatch" value="4" min="1" /></div>
+          </div>
+          <label class="fld" for="outPthPath">微调后 RVC v2 48 kHz 权重保存路径（.pth）</label>
+          <div class="path-row">
+            <input type="text" id="outPthPath" value="runs/adaptive_rvc_v2.pth" />
+            <button type="button" class="btn-browse" onclick="pickPathFor('outPthPath','file','选择权重文件')">浏览...</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn-primary" onclick="startJob('train_adaptive_rvc')">启动自适应微调并自动融合导出 ONNX</button>
+            <button class="btn-sec" onclick="startJob('seed_vc')">10 秒零样本克隆 (Seed-VC)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>步骤 3B：现成 RVC v2 <code>.pth</code> 直接融合导出 & RTX 5070 Ti 编译</span></div>
+          <div class="grid-2">
+            <div>
+              <label class="fld" for="rvcPthPath">已有 RVC v2 48 kHz 模型路径（.pth）</label>
+              <div class="path-row">
+                <input type="text" id="rvcPthPath" value="models/sota_bases/pretrained_v2/f0G48k.pth" />
+                <button type="button" class="btn-browse" onclick="pickPathFor('rvcPthPath','file','选择 RVC v2 .pth 模型')">浏览...</button>
+              </div>
+            </div>
+            <div>
+              <label class="fld" for="rvcSpeakerId">说话人 ID（底模 0..108；单人模型填 0）</label>
+              <input type="number" id="rvcSpeakerId" value="12" min="0" max="108" />
+            </div>
+          </div>
+          <label class="fld" for="onnxOutDir">ONNX 实时推理模型输出目录</label>
+          <div class="path-row">
+            <input type="text" id="onnxOutDir" value="models/sota_rvc_onnx" />
+            <button type="button" class="btn-browse" onclick="pickPathFor('onnxOutDir','dir','选择 ONNX 导出目录')">浏览...</button>
+          </div>
+          <label class="fld" for="trtOutDir">TensorRT sm_120 输出目录（Windows RTX 5070 Ti）</label>
+          <div class="path-row">
+            <input type="text" id="trtOutDir" value="models/sota_rvc_sm120" />
+            <button type="button" class="btn-browse" onclick="pickPathFor('trtOutDir','dir','选择 TensorRT 输出目录')">浏览...</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn-primary" onclick="startJob('export_rvc_v2')">导出 ONNX（自动融合特征适配器）</button>
+            <button class="btn-sec" onclick="startJob('export_trt')">编译 RTX 5070 Ti FP16</button>
+            <button class="btn-sec" onclick="stopJob()">中止任务</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>任务实时控制台</span><span id="jobStateLabel" style="font-size:12px;color:var(--text-2);font-weight:400;">空闲</span></div>
+        <pre id="jobConsole" class="console">等待启动目标质检、双端对齐、自适应微调或导出任务...</pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Hidden audio element for one-click Studio audition playback -->
+<audio id="quickPlayer" style="display:none;"></audio>
+<div id="toast" class="toast"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

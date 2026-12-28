@@ -1,0 +1,39 @@
+:root {
+  --bg: #080a0f;
+  --sidebar: #0d1017;
+  --surface: #131822;
+  --surface-2: #19202e;
+  --surface-hover: #1f2839;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --text: #f1f5f9;
+  --text-2: #a8b7cc;
+  --text-3: #90a4be;
+  --accent: #76b900;
+  --accent-soft: rgba(118, 185, 0, 0.16);
+  --violet: #a855f7;
+  --cyan: #38bdf8;
+  --pink: #ec4899;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  --radius: 14px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+* { box-sizing: border-box; user-select: none; }
+input, pre, textarea, .error-banner { user-select: text; }
+:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  overflow: hidden;
+}

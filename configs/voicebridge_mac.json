@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "profile_name": "voicebridge_mac_sota_48k",
+  "streaming": {
+    "sample_rate": 48000,
+    "io_frame_samples": 480,
+    "hop_samples": 5280,
+    "context_samples": 5280,
+    "lookahead_samples": 960,
+    "sola_overlap_samples": 480,
+    "sola_search_samples": 480
+  },
+  "tuning": {
+    "pitch_shift_semitones": 11.0,
+    "f0_variance_scale": 1.0,
+    "formant_shift_semitones": 2.5,
+    "f0_min_hz": 65.0,
+    "f0_max_hz": 1100.0,
+    "index_blend_rate": 0.45,
+    "protect_voiceless": 0.33,
+    "dry_wet_mix": 1.0,
+    "output_gain_db": 0.0,
+    "limiter_ceiling": 0.96
+  },
+  "vad": {
+    "open_threshold_dbfs": -44.0,
+    "close_threshold_dbfs": -50.0,
+    "hangover_ms": 200,
+    "release_ms": 40.0
+  },
+  "models": {
+    "content_encoder_engine": "models/sota_rvc_onnx/content_encoder.onnx",
+    "f0_extractor_engine": "models/sota_rvc_onnx/rmvpe.onnx",
+    "vocoder_generator_engine": "models/sota_rvc_onnx/vocoder_48k.onnx",
+    "metadata_json": "models/sota_rvc_onnx/onnx_meta.json",
+    "expected_gpu_sm": "apple_mps"
+  },
+  "routing": {
+    "input_device_match": "default",
+    "output_device_match": "default"
+  }
+}

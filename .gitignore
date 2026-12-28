@@ -1,0 +1,32 @@
+# Build outputs & native dependencies
+build/
+third_party/
+src-tauri/target/
+src-tauri/binaries/
+src-tauri/gen/schemas/
+
+# Python & Node toolchains
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+
+# Large ML weights, datasets, training runs & transient audio
+runs/
+data/
+models/
+*.engine
+*.onnx
+*.pth
+*.pt
+*.wav
+!assets/presets/*.wav
+
+# OS, editor & local personal agent settings
+.DS_Store
+Thumbs.db
+*.bak
+.idea/
+.vscode/
+.claude/
+AGENTS.md

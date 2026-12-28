@@ -1,0 +1,140 @@
+name: CI — Cross-Platform Build, Tests & Governance Gates
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance-gates:
+    name: Governance Gates (G01 / G09 / G11 / G25-G27)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run static architecture, schema v2, IPC & modularity gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - << 'PYEOF'
+          import json, py_compile, re, sys
+          from pathlib import Path
+
+          root = Path(".")
+
+          # G09: Rust <-> JS multi-file IPC parity
+          rust_lib = (root / "src-tauri/src/lib.rs").read_text(encoding="utf-8")
+          m = re.search(r"tauri::generate_handler!\[([\s\S]*?)\]", rust_lib)
+          assert m, "Missing tauri::generate_handler!"
+          cmds = set(s.strip().split("::")[-1] for s in m.group(1).split(",") if s.strip())
+          ui_texts = [(root / "ui/index.html").read_text(encoding="utf-8")] + [
+              p.read_text(encoding="utf-8") for p in sorted((root / "ui/js").glob("*.js"))
+          ]
+          ui_all = "\n".join(ui_texts)
+          calls = re.findall(r"(?:safeInvoke|invoke)\(\s*[\"']([a-zA-Z0-9_]+)[\"']", ui_all)
+          miss = [c for c in calls if c not in cmds]
+          assert calls and not miss, f"IPC mismatch: calls={len(calls)} miss={miss}"
+          print(f"[PASS] G09 IPC parity: cmds={len(cmds)} calls={len(calls)} miss=0")
+
+          # G11: Python syntax compile across all scripts
+          py_files = list((root / "python").rglob("*.py"))
+          for pf in py_files:
+              py_compile.compile(str(pf), doraise=True)
+          print(f"[PASS] G11 Python compile: {len(py_files)} files")
+
+          # G26: Modular single-file line budget (<= 1500 lines)
+          src_files = [
+              p for p in list((root / "ui").rglob("*")) + list((root / "src-tauri/src").rglob("*.rs"))
+              if p.is_file() and p.suffix in {".html", ".css", ".js", ".rs"}
+          ]
+          over = [(len(p.read_text(encoding="utf-8").splitlines()), str(p)) for p in src_files if len(p.read_text(encoding="utf-8").splitlines()) > 1500]
+          assert not over, f"Files exceeding 1500 lines: {over}"
+          worst = max((len(p.read_text(encoding="utf-8").splitlines()), str(p)) for p in src_files)
+          print(f"[PASS] G26 Modularity: files={len(src_files)} max={worst[0]} ({worst[1]})")
+
+          # G27: schema_version == 2 across shipped configs
+          for cfg_p in [root / "configs/voicebridge_mac.json", root / "configs/voicebridge_windows.json"]:
+              data = json.loads(cfg_p.read_text(encoding="utf-8"))
+              assert data.get("schema_version") == 2, f"{cfg_p} missing schema_version=2"
+          print("[PASS] G27 Config schema_version=2 verified")
+          PYEOF
+
+      - name: Check bash script syntax (G03)
+        run: |
+          for f in scripts/*.sh tests/*.sh; do
+            bash -n "$f"
+          done
+          echo "[PASS] G03 bash -n clean"
+
+  cpp-and-ctest:
+    name: C++20 Build & CTest (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure & build avb_host + test_avb_core (macOS / Linux)
+        if: runner.os != 'Windows'
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAVB_ENABLE_ONNXRUNTIME=OFF -DAVB_BUILD_TESTS=ON
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure
+
+      - name: Configure & build avb_host + test_avb_core (Windows MSVC)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64 -DAVB_ENABLE_ONNXRUNTIME=OFF -DAVB_BUILD_TESTS=ON
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure
+
+  rust-clippy:
+    name: Rust Clippy -D warnings (${{ matrix.os }})
+    needs: cpp-and-ctest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux Tauri system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Stage dummy sidecar placeholder for Tauri context check
+        shell: bash
+        run: |
+          TRIPLE="$(rustc --print host-tuple)"
+          mkdir -p src-tauri/binaries
+          EXT=""
+          if [[ "${RUNNER_OS}" == "Windows" ]]; then EXT=".exe"; fi
+          touch "src-tauri/binaries/avb_host-${TRIPLE}${EXT}"
+          chmod +x "src-tauri/binaries/avb_host-${TRIPLE}${EXT}" || true
+
+      - name: Run cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings

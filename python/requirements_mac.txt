@@ -1,0 +1,9 @@
+# macOS Apple Silicon (M2 Max) local development & training requirements
+# Install inside project-local .venv via scripts/setup_mac.sh
+numpy>=1.26.0
+scipy>=1.13.0
+soundfile>=0.12.1
+torch>=2.3.0
+torchaudio>=2.3.0
+onnx>=1.16.0
+onnxruntime>=1.19.0

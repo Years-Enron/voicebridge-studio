@@ -1,0 +1,14 @@
+{
+  "name": "voicebridge-studio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Cross-platform (macOS / Windows / Linux) real-time AI voice bridge powered by Tauri v2 + C++20 avb_host sidecar",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

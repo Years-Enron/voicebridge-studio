@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="VoiceBridge Studio Smile Soundwave Icon">
+  <defs>
+    <!-- Full-bleed dark obsidian studio background -->
+    <radialGradient id="bgBase" cx="50%" cy="46%" r="72%">
+      <stop offset="0%" stop-color="#182338"/>
+      <stop offset="52%" stop-color="#0d1320"/>
+      <stop offset="100%" stop-color="#06090f"/>
+    </radialGradient>
+    <radialGradient id="glowLeft" cx="24%" cy="56%" r="44%">
+      <stop offset="0%" stop-color="#76b900" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#06090f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCenter" cx="50%" cy="50%" r="40%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#06090f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowRight" cx="76%" cy="56%" r="44%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#06090f" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Signature VoiceBridge gradient: vivid lime-emerald -> electric cyan -> luminous violet -->
+    <linearGradient id="vbGrad" x1="140" y1="512" x2="884" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#84cc16"/>
+      <stop offset="28%" stop-color="#34d399"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="74%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="vbGradEcho" x1="180" y1="512" x2="844" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a3e635" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#7dd3fc" stop-opacity="0.50"/>
+      <stop offset="100%" stop-color="#c084fc" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="specular" x1="0" y1="260" x2="0" y2="780" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.62"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.08"/>
+    </linearGradient>
+
+    <!-- Unclipped full-canvas soft neon glow -->
+    <filter id="softGlow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feGaussianBlur stdDeviation="26" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="waveGlow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feGaussianBlur stdDeviation="18" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Full-bleed dark studio background -->
+  <rect width="1024" height="1024" fill="url(#bgBase)"/>
+  <rect width="1024" height="1024" fill="url(#glowLeft)"/>
+  <rect width="1024" height="1024" fill="url(#glowCenter)"/>
+  <rect width="1024" height="1024" fill="url(#glowRight)"/>
+
+  <!-- Subtle symmetric acoustic halo -->
+  <circle cx="512" cy="512" r="392" fill="none" stroke="rgba(255,255,255,0.035)" stroke-width="2"/>
+  <circle cx="512" cy="512" r="308" fill="none" stroke="rgba(56,189,248,0.045)" stroke-width="2"/>
+
+  <!-- Soft background harmonic echo wave (symmetric fluid sine envelope) -->
+  <path d="M212 456 C 266 456, 286 382, 344 382 C 402 382, 424 468, 512 468 C 600 468, 622 382, 680 382 C 738 382, 758 456, 812 456"
+        fill="none" stroke="url(#vbGradEcho)" stroke-width="22" stroke-linecap="round"/>
+
+  <!-- Primary symmetric vocal soundwave (smooth musical crest in the center, tapering gracefully to both sides) -->
+  <path d="M168 446 C 218 446, 240 356, 294 356 C 348 356, 368 462, 420 462 C 462 462, 474 268, 512 268 C 550 268, 562 462, 604 462 C 656 462, 676 356, 730 356 C 784 356, 806 446, 856 446"
+        fill="none" stroke="url(#vbGrad)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" filter="url(#waveGlow)"/>
+  <!-- Crisp satin top highlight on primary soundwave -->
+  <path d="M174 438 C 220 438, 242 350, 294 350 C 346 350, 368 454, 420 454 C 460 454, 474 262, 512 262 C 550 262, 564 454, 604 454 C 656 454, 678 350, 730 350 C 782 350, 804 438, 850 438"
+        fill="none" stroke="url(#specular)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" opacity="0.62"/>
+
+  <!-- Joyful, warm, unmistakable SMILE arc cradling the soundwave -->
+  <path d="M206 568 C 316 802, 708 802, 818 568"
+        fill="none" stroke="url(#vbGrad)" stroke-width="64" stroke-linecap="round" filter="url(#softGlow)"/>
+  <!-- Inner glass bevel specular on the smile arc -->
+  <path d="M224 568 C 330 782, 694 782, 800 568"
+        fill="none" stroke="url(#specular)" stroke-width="15" stroke-linecap="round" opacity="0.58"/>
+</svg>

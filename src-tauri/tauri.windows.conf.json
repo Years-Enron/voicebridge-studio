@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "../third_party/onnxruntime/lib/onnxruntime.dll": "onnxruntime.dll"
+    }
+  }
+}
