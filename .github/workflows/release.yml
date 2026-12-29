@@ -269,6 +269,6 @@ jobs:
               ```bash
               xattr -cr /Applications/VoiceBridgeStudio.app
               ```
-            - **Windows 11 (x64 · NVIDIA / AMD / Intel / Adreno)**: Install the `.exe` (NSIS) or `.msi` package. Built-in 48 kHz noise suppression and ONNX DirectML GPU acceleration work out of the box with automatic discrete-GPU selection (no NVIDIA Broadcast or CUDA/ROCm SDK required). Click **Install Virtual Mic** inside the app to route into Discord, OBS, or games.
+            - **Windows 11 (x64 · NVIDIA / AMD / Intel / Adreno)**: Install the `.exe` (NSIS) or `.msi` package. Built-in 48 kHz noise suppression and ONNX DirectML GPU acceleration work out of the box with automatic discrete-GPU selection (no CUDA/ROCm SDK required). Click **Install Virtual Mic** inside the app to route into Discord, OBS, or games.
             - **Linux (x64)**: Install `.deb` or run `.AppImage` (offline WAV audition, benchmark, and AI training work out of the box; live PipeWire capture seam is reserved in `cpp/src/linux_audio_bridge.cpp`).
           files: release-assets/*

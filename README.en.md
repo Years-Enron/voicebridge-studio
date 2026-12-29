@@ -39,7 +39,7 @@
 
 1. **Process-Isolated Hard Real-Time Architecture (Inspired by NVIDIA Broadcast / Maxine Audio SDK)**
    - WebView UI ↔ Rust Orchestrator ↔ Standalone C++20 `avb_host --ipc` audio sidecar — **zero local HTTP ports, zero runtime Python dependency**.
-   - Locked 48 kHz / 10 ms framing, lock-free SPSC ring buffer, 80 Hz Butterworth high-pass plosive filter, **built-in 48 kHz real-time spectral noise suppression (no NVIDIA Broadcast required)**, hysteresis VAD gate, and SOLA overlap-add phase stitching.
+   - Locked 48 kHz / 10 ms framing, lock-free SPSC ring buffer, 80 Hz Butterworth high-pass plosive filter, **built-in 48 kHz real-time spectral noise suppression**, hysteresis VAD gate, and SOLA overlap-add phase stitching.
    - **Built-in Trilingual UI (`中文 | EN | RU`)**: instant live switching in the sidebar with `localStorage` persistence and automated Chrome CDP zero-overflow verification (`I18N-01`).
 2. **Universal Multi-Vendor GPU Acceleration (NVIDIA + AMD + Intel + Qualcomm + Apple Silicon)**
    - **Windows Universal GPU (Zero CUDA/ROCm SDK Install)**: Installers bundle official `ONNX Runtime DirectML 1.20.1` + `DirectML.dll 1.15.2` with **DXGI hybrid-GPU selection** (skips software WARP renderers and automatically picks the highest-VRAM discrete GPU on dual-GPU laptops). Accelerates **NVIDIA (GTX 16xx / RTX 20/30/40/50)**, **AMD Radeon (RX 5000/6000/7000/9000 & Ryzen iGPUs)**, **Intel (Arc A/B, Core Ultra Arc iGPU, Iris Xe / UHD)**, and **Qualcomm Adreno (Windows ARM64)** out of the box.
@@ -82,7 +82,7 @@ Artifacts:
 powershell -ExecutionPolicy Bypass -File scripts\build_app_windows.ps1
 # Append -WithPython to auto-setup Python training stack (auto-detects NVIDIA / AMD / Intel, or pass -GpuVendor)
 ```
-Includes built-in 48 kHz real-time noise suppression across all GPUs (no NVIDIA Broadcast required). Click **Install Virtual Mic** inside the app to set up signed VB-Cable and pick it as your mic in Discord, OBS, or games.
+Includes built-in 48 kHz real-time noise suppression and multi-vendor GPU acceleration out of the box. Click **Install Virtual Mic** inside the app to set up signed VB-Cable and pick it as your mic in Discord, OBS, or games.
 
 ### Linux (`.AppImage` / `.deb`, PipeWire capture seam reserved)
 ```bash
