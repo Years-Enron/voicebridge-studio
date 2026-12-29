@@ -14,6 +14,7 @@ set(ONNXRUNTIME_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime" CACHE
 set(AVB_CORE_SOURCES
     cpp/src/config_loader.cpp
     cpp/src/dsp_pipeline.cpp
+    cpp/src/feature_index.cpp
     cpp/src/voice_engine.cpp
     cpp/src/anime_dsp_engine.cpp
     cpp/src/streaming_processor.cpp
@@ -47,10 +48,12 @@ elseif (APPLE)
     find_library(COREAUDIO_FRAMEWORK CoreAudio REQUIRED)
     find_library(AUDIOTOOLBOX_FRAMEWORK AudioToolbox REQUIRED)
     find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+    find_library(ACCELERATE_FRAMEWORK Accelerate REQUIRED)
     target_link_libraries(avb_core PUBLIC
         ${COREAUDIO_FRAMEWORK}
         ${AUDIOTOOLBOX_FRAMEWORK}
         ${COREFOUNDATION_FRAMEWORK}
+        ${ACCELERATE_FRAMEWORK}
     )
 elseif (UNIX)
     target_link_libraries(avb_core PUBLIC ${CMAKE_DL_LIBS})

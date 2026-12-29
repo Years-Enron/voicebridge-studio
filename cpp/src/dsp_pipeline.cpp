@@ -117,6 +117,21 @@ void AnimePitchMapper::TransformF0(
         const float mapped_hz = std::exp2(mapped_log_f0);
         out_f0_hz[i] = std::clamp(mapped_hz, tuning_.f0_min_hz, tuning_.f0_max_hz);
     }
+
+    // 3-point median filter across consecutive voiced frames (removes RMVPE micro-jitter)
+    if (count >= 3) {
+        float prev_raw = out_f0_hz[0];
+        for (size_t i = 1; i + 1 < count; ++i) {
+            const float cur_raw = out_f0_hz[i];
+            const float next_raw = out_f0_hz[i + 1];
+            if (prev_raw > 0.0f && cur_raw > 0.0f && next_raw > 0.0f) {
+                const float lo = std::min(prev_raw, next_raw);
+                const float hi = std::max(prev_raw, next_raw);
+                out_f0_hz[i] = std::clamp(cur_raw, lo, hi);
+            }
+            prev_raw = cur_raw;
+        }
+    }
 }
 
 SolaCrossfader::SolaCrossfader(size_t overlap_samples, size_t search_samples)
@@ -473,6 +488,118 @@ void SpectralNoiseSuppressor::ProcessInPlace(float* samples, size_t count) noexc
             ProcessFrame256();
             std::memmove(in_ring_.data(), in_ring_.data() + kHopSize, kHopSize * sizeof(float));
             in_fill_ = 0;
+        }
+    }
+}
+
+CepstralVtlpWarper16k::CepstralVtlpWarper16k()
+    : window_(kFftSize, 0.0f),
+      twiddle_cos_(kFftSize / 2, 0.0f),
+      twiddle_sin_(kFftSize / 2, 0.0f),
+      re_(kFftSize, 0.0f),
+      im_(kFftSize, 0.0f),
+      cep_re_(kFftSize, 0.0f),
+      cep_im_(kFftSize, 0.0f),
+      env_(kNumBins, 1.0f) {
+    for (size_t i = 0; i < kFftSize; ++i) {
+        window_[i] = 0.5f * (1.0f - std::cos(2.0f * kPi * static_cast<float>(i) / static_cast<float>(kFftSize)));
+    }
+    for (size_t k = 0; k < kFftSize / 2; ++k) {
+        const float ang = 2.0f * kPi * static_cast<float>(k) / static_cast<float>(kFftSize);
+        twiddle_cos_[k] = std::cos(ang);
+        twiddle_sin_[k] = std::sin(ang);
+    }
+}
+
+void CepstralVtlpWarper16k::ProcessWindow(
+    const float* in_16k,
+    float* out_16k,
+    size_t count,
+    float alpha) noexcept {
+    if (in_16k == nullptr || out_16k == nullptr || count == 0) {
+        return;
+    }
+    const float safe_alpha = std::clamp(alpha, 0.85f, 1.20f);
+    if (std::fabs(safe_alpha - 1.0f) < 0.015f || count < kFftSize) {
+        if (in_16k != out_16k) {
+            std::memcpy(out_16k, in_16k, count * sizeof(float));
+        }
+        return;
+    }
+
+    if (norm_acc_.size() < count) {
+        norm_acc_.resize(count);
+    }
+    std::fill(out_16k, out_16k + count, 0.0f);
+    std::fill(norm_acc_.begin(), norm_acc_.begin() + static_cast<std::ptrdiff_t>(count), 0.0f);
+
+    const float inv_alpha = 1.0f / safe_alpha;
+    const size_t max_bin = kNumBins - 1;
+
+    for (size_t start = 0; start < count; start += kHopSize) {
+        for (size_t i = 0; i < kFftSize; ++i) {
+            const size_t idx = start + i;
+            const float s = (idx < count && std::isfinite(in_16k[idx])) ? in_16k[idx] : 0.0f;
+            re_[i] = s * window_[i];
+            im_[i] = 0.0f;
+        }
+        Radix2Fft512(re_.data(), im_.data(), twiddle_cos_.data(), twiddle_sin_.data(), false);
+
+        // Compute log-magnitude spectrum for real cepstrum
+        for (size_t k = 0; k < kNumBins; ++k) {
+            const float mag = std::sqrt(re_[k] * re_[k] + im_[k] * im_[k] + 1e-12f);
+            const float lm = std::log(mag + 1e-6f);
+            cep_re_[k] = lm;
+            cep_im_[k] = 0.0f;
+            if (k > 0 && k < max_bin) {
+                cep_re_[kFftSize - k] = lm;
+                cep_im_[kFftSize - k] = 0.0f;
+            }
+        }
+        // Inverse FFT -> cepstrum, low-pass lifter -> smooth vocal-tract spectral envelope
+        Radix2Fft512(cep_re_.data(), cep_im_.data(), twiddle_cos_.data(), twiddle_sin_.data(), true);
+        for (size_t q = kCepLifter; q <= kFftSize - kCepLifter; ++q) {
+            cep_re_[q] = 0.0f;
+            cep_im_[q] = 0.0f;
+        }
+        Radix2Fft512(cep_re_.data(), cep_im_.data(), twiddle_cos_.data(), twiddle_sin_.data(), false);
+
+        for (size_t k = 0; k < kNumBins; ++k) {
+            env_[k] = std::exp(std::clamp(cep_re_[k], -12.0f, 12.0f));
+        }
+
+        // Apply warped envelope ratio `env(k / alpha) / env(k)` preserving original harmonic fine structure & phase
+        for (size_t k = 0; k < kNumBins; ++k) {
+            const float src_f = static_cast<float>(k) * inv_alpha;
+            float warped_e = env_[max_bin] * 0.5f;
+            if (src_f < static_cast<float>(max_bin)) {
+                const size_t lo = static_cast<size_t>(src_f);
+                const float frac = src_f - static_cast<float>(lo);
+                warped_e = env_[lo] * (1.0f - frac) + env_[lo + 1] * frac;
+            }
+            const float gain = std::clamp(warped_e / (env_[k] + 1e-6f), 0.15f, 6.0f);
+            re_[k] *= gain;
+            im_[k] *= gain;
+            if (k > 0 && k < max_bin) {
+                re_[kFftSize - k] = re_[k];
+                im_[kFftSize - k] = -im_[k];
+            }
+        }
+
+        Radix2Fft512(re_.data(), im_.data(), twiddle_cos_.data(), twiddle_sin_.data(), true);
+        const size_t end = std::min(kFftSize, count - start);
+        for (size_t i = 0; i < end; ++i) {
+            const float w = window_[i];
+            out_16k[start + i] += re_[i] * w;
+            norm_acc_[start + i] += w * w;
+        }
+    }
+
+    for (size_t i = 0; i < count; ++i) {
+        if (norm_acc_[i] > 1e-5f) {
+            out_16k[i] /= norm_acc_[i];
+        } else {
+            out_16k[i] = in_16k[i];
         }
     }
 }

@@ -1,5 +1,6 @@
 #include "avb/onnx_voice_engine.hpp"
 #include "avb/config_loader.hpp"
+#include "avb/feature_index.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -294,7 +295,10 @@ struct OnnxVoiceEngine::Impl {
 
     // Pre-allocated staging buffers (zero runtime heap allocations in RunWindow)
     std::vector<float> audio_16k_staging;
+    std::vector<float> audio_16k_vtlp_staging;
     std::vector<float> f0_mapped_staging;
+    CepstralVtlpWarper16k vtlp_warper;
+    FeatureIndex feature_index;
     size_t vocoder_expected_frames = 0;
 };
 
@@ -446,7 +450,22 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
          static_cast<size_t>(config.streaming.hop_samples) +
          static_cast<size_t>(config.streaming.lookahead_samples)) / 3;
     impl_->audio_16k_staging.assign(total_window_16k, 0.0f);
+    impl_->audio_16k_vtlp_staging.assign(total_window_16k, 0.0f);
     impl_->f0_mapped_staging.assign(1024, 0.0f);
+
+    // Auto-discover optional sibling target-speaker feature index (`feature_index.vbidx`)
+    impl_->feature_index.Clear();
+    {
+        std::error_code ec;
+        const auto voc_path = std::filesystem::path(*config.models.vocoder_generator_engine);
+        const auto idx_path = voc_path.parent_path() / "feature_index.vbidx";
+        if (std::filesystem::exists(idx_path, ec)) {
+            std::string idx_err;
+            if (!impl_->feature_index.Load(idx_path.string(), idx_err)) {
+                std::cerr << "[WARN] Failed to load feature index (" << idx_err << "); continuing without kNN index.\n";
+            }
+        }
+    }
 
     impl_->vocoder_expected_frames = 0;
     try {
@@ -480,15 +499,28 @@ bool OnnxVoiceEngine::RunWindow(
     try {
         if (impl_->audio_16k_staging.size() != input_window_16k_len) {
             impl_->audio_16k_staging.resize(input_window_16k_len);
+            impl_->audio_16k_vtlp_staging.resize(input_window_16k_len);
         }
         std::memcpy(
             impl_->audio_16k_staging.data(),
             input_window_16k,
             input_window_16k_len * sizeof(float));
 
+        // Pre-ContentVec cepstral VTLP vocal-tract formant pre-alignment for cross-gender conversion
+        // (RMVPE still receives unmodified audio_16k_staging so F0 extraction stays 100% pure).
+        const float vtlp_alpha =
+            std::clamp(1.0f + 0.014f * impl_->cfg.tuning.pitch_shift_semitones, 0.86f, 1.18f);
+        impl_->vtlp_warper.ProcessWindow(
+            impl_->audio_16k_staging.data(),
+            impl_->audio_16k_vtlp_staging.data(),
+            input_window_16k_len,
+            vtlp_alpha);
+
         Ort::MemoryInfo mem = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
         const int64_t audio_shape[2] = {1, static_cast<int64_t>(input_window_16k_len)};
-        Ort::Value audio_tensor = Ort::Value::CreateTensor<float>(
+        Ort::Value content_audio_tensor = Ort::Value::CreateTensor<float>(
+            mem, impl_->audio_16k_vtlp_staging.data(), impl_->audio_16k_vtlp_staging.size(), audio_shape, 2);
+        Ort::Value f0_audio_tensor = Ort::Value::CreateTensor<float>(
             mem, impl_->audio_16k_staging.data(), impl_->audio_16k_staging.size(), audio_shape, 2);
 
         const char* in_audio_names[] = {"audio_16k"};
@@ -499,18 +531,16 @@ bool OnnxVoiceEngine::RunWindow(
         std::vector<Ort::Value> f0_outs;
         if (impl_->serialize_front_sessions) {
             feat_outs = impl_->content_session->Run(
-                Ort::RunOptions{nullptr}, in_audio_names, &audio_tensor, 1, out_feat_names, 1);
+                Ort::RunOptions{nullptr}, in_audio_names, &content_audio_tensor, 1, out_feat_names, 1);
             f0_outs = impl_->f0_session->Run(
-                Ort::RunOptions{nullptr}, in_audio_names, &audio_tensor, 1, out_f0_names, 1);
+                Ort::RunOptions{nullptr}, in_audio_names, &f0_audio_tensor, 1, out_f0_names, 1);
         } else {
             auto f0_future = std::async(std::launch::async, [&]() {
-                Ort::Value f0_audio_tensor = Ort::Value::CreateTensor<float>(
-                    mem, impl_->audio_16k_staging.data(), impl_->audio_16k_staging.size(), audio_shape, 2);
                 return impl_->f0_session->Run(
                     Ort::RunOptions{nullptr}, in_audio_names, &f0_audio_tensor, 1, out_f0_names, 1);
             });
             feat_outs = impl_->content_session->Run(
-                Ort::RunOptions{nullptr}, in_audio_names, &audio_tensor, 1, out_feat_names, 1);
+                Ort::RunOptions{nullptr}, in_audio_names, &content_audio_tensor, 1, out_feat_names, 1);
             f0_outs = f0_future.get();
         }
 
@@ -535,6 +565,15 @@ bool OnnxVoiceEngine::RunWindow(
         const size_t start_frame = avail_frames - voc_frames;
 
         float* feat_data = feat_outs[0].GetTensorMutableData<float>();
+        if (impl_->feature_index.IsLoaded() && impl_->cfg.tuning.index_blend_rate > 1e-4f) {
+            impl_->feature_index.ApplyInPlace(
+                feat_data + start_frame * feat_dim,
+                impl_->f0_mapped_staging.data() + start_frame,
+                voc_frames,
+                feat_dim,
+                impl_->cfg.tuning.index_blend_rate,
+                impl_->cfg.tuning.protect_voiceless);
+        }
         const int64_t voc_feat_shape[3] = {1, static_cast<int64_t>(voc_frames), static_cast<int64_t>(feat_dim)};
         Ort::Value feat_slice_tensor = Ort::Value::CreateTensor<float>(
             mem, feat_data + start_frame * feat_dim, voc_frames * feat_dim, voc_feat_shape, 3);

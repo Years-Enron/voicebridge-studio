@@ -1,5 +1,6 @@
 #include "avb/config_loader.hpp"
 #include "avb/dsp_pipeline.hpp"
+#include "avb/feature_index.hpp"
 #include "avb/lock_free_ring.hpp"
 #include "avb/streaming_processor.hpp"
 #include "avb/voice_engine.hpp"
@@ -8,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -305,6 +307,65 @@ void TestSpectralNoiseSuppressor() {
               << " dB, speech_db=" << speech_db << ", cold_speech_db=" << cold_db << ")\n";
 }
 
+void TestFeatureIndexAndVtlp() {
+    // 1. Verify CepstralVtlpWarper16k bypass (alpha=1.0) & warp (alpha=1.14) stay finite and preserve energy
+    avb::CepstralVtlpWarper16k vtlp;
+    std::vector<float> in16(2048, 0.0f);
+    std::vector<float> out16(2048, 0.0f);
+    for (size_t i = 0; i < in16.size(); ++i) {
+        in16[i] = 0.25f * std::sin(2.0f * kPi * 300.0f * static_cast<float>(i) / 16000.0f);
+    }
+    vtlp.ProcessWindow(in16.data(), out16.data(), in16.size(), 1.0f);
+    for (size_t i = 0; i < in16.size(); ++i) {
+        AVB_CHECK(std::fabs(out16[i] - in16[i]) < 1e-6f);
+    }
+    vtlp.ProcessWindow(in16.data(), out16.data(), in16.size(), 1.14f);
+    const float rms_in = avb::ComputeRmsDbfs(in16.data(), in16.size());
+    const float rms_out = avb::ComputeRmsDbfs(out16.data(), out16.size());
+    AVB_CHECK(std::isfinite(rms_out) && std::fabs(rms_out - rms_in) < 6.0f);
+
+    // 2. Verify FeatureIndex binary VBI1 load + kNN pull + protect_voiceless preservation
+    const auto tmp_idx = std::filesystem::temp_directory_path() / "avb_test_index.vbidx";
+    constexpr uint32_t kN = 16;
+    constexpr uint32_t kD = 768;
+    std::vector<float> vecs(kN * kD, 0.0f);
+    std::vector<float> norms(kN, 0.0f);
+    for (uint32_t j = 0; j < kN; ++j) {
+        const float val = static_cast<float>(j + 1);
+        vecs[j * kD] = val;
+        norms[j] = val * val;
+    }
+    {
+        std::ofstream out(tmp_idx, std::ios::binary);
+        const char magic[4] = {'V', 'B', 'I', '1'};
+        out.write(magic, 4);
+        out.write(reinterpret_cast<const char*>(&kN), sizeof(uint32_t));
+        out.write(reinterpret_cast<const char*>(&kD), sizeof(uint32_t));
+        out.write(reinterpret_cast<const char*>(vecs.data()), static_cast<std::streamsize>(vecs.size() * sizeof(float)));
+        out.write(reinterpret_cast<const char*>(norms.data()), static_cast<std::streamsize>(norms.size() * sizeof(float)));
+    }
+    avb::FeatureIndex idx;
+    std::string err;
+    AVB_CHECK(idx.Load(tmp_idx.string(), err) && idx.IsLoaded() && idx.NumVectors() == kN);
+
+    // Frame 0-1 (voiced -> pulled strongly toward target vector 10.0), Frame 2-3 (unvoiced -> protected!)
+    std::vector<float> feats(4 * kD, 0.0f);
+    feats[0 * kD] = 10.02f;
+    feats[1 * kD] = 10.02f;
+    feats[2 * kD] = 10.50f;
+    feats[3 * kD] = 10.50f;
+    const float f0[4] = {220.0f, 220.0f, 0.0f, 0.0f};
+    idx.ApplyInPlace(feats.data(), f0, 4, kD, 1.0f, 0.20f);
+    // Voiced frame 0 pulled very close to nearest centroid 10.0
+    AVB_CHECK(std::fabs(feats[0 * kD] - 10.0f) < 0.05f);
+    // Unvoiced frame 2 retains ~80% of original 10.50 (protected from aggressive timbre pull)
+    AVB_CHECK(feats[2 * kD] > 10.30f);
+
+    std::error_code ec;
+    std::filesystem::remove(tmp_idx, ec);
+    std::cout << "[PASS] FeatureIndex + CepstralVtlpWarper16k\n";
+}
+
 } // namespace
 
 int main() {
@@ -315,6 +376,7 @@ int main() {
     TestSolaCrossfader();
     TestDecimatorAndStreamingProcessor();
     TestSpectralNoiseSuppressor();
+    TestFeatureIndexAndVtlp();
     std::cout << "ALL_CPP_TESTS_PASSED\n";
     return 0;
 }

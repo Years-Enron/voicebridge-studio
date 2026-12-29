@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import random
+import struct
 import subprocess
 import sys
 import time
@@ -228,6 +229,46 @@ def _preextract_features(
                 )
             )
     return samples
+
+
+def _build_and_save_vbidx(
+    dataset: List[Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]],
+    out_vbidx: Path,
+    max_centroids: int = 2048,
+) -> int:
+    """Build a compact zero-dependency `.vbidx` ContentVec-768 kNN index (50 Hz native frames).
+
+    Uses fast MiniBatch K-Means when > `max_centroids` frames exist so C++20 `FeatureIndex`
+    runs exact k=8 inverse-sq-L2 retrieval in < 0.5 ms per hop.
+    """
+    vecs_50 = [item[0][::2].detach().cpu().numpy() for item in dataset if item[0].shape[0] >= 2]
+    if not vecs_50:
+        return 0
+    bank = np.concatenate(vecs_50, axis=0).astype(np.float32)  # [N, 768]
+    n_total, dim = bank.shape
+    if n_total > max_centroids:
+        rng = np.random.default_rng(42)
+        centroids = bank[rng.choice(n_total, max_centroids, replace=False)].copy()
+        c_norm2 = np.sum(centroids * centroids, axis=1)
+        batch_n = min(4096, n_total)
+        for _ in range(12):
+            batch = bank[rng.choice(n_total, batch_n, replace=False)]
+            d2 = np.sum(batch * batch, axis=1, keepdims=True) + c_norm2[None, :] - 2.0 * (batch @ centroids.T)
+            labels = np.argmin(d2, axis=1)
+            for ci in np.unique(labels):
+                pts = batch[labels == ci]
+                centroids[ci] = 0.7 * centroids[ci] + 0.3 * pts.mean(axis=0)
+            c_norm2 = np.sum(centroids * centroids, axis=1)
+        bank = centroids.astype(np.float32)
+    norms_sq = np.sum(bank * bank, axis=1).astype(np.float32)
+    n_out = int(bank.shape[0])
+    out_vbidx.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_vbidx, "wb") as f:
+        f.write(b"VBI1")
+        f.write(struct.pack("<II", n_out, int(dim)))
+        f.write(np.ascontiguousarray(bank, dtype="<f4").tobytes())
+        f.write(np.ascontiguousarray(norms_sq, dtype="<f4").tobytes())
+    return n_out
 
 
 def main() -> int:
@@ -441,6 +482,11 @@ def main() -> int:
 
     print(f"[DONE] Saved official-VITS RVC v2 checkpoint -> {args.out_pth} (best_mel_plus_kl={best_mel:.3f})", flush=True)
 
+    # Always build compact target-speaker ContentVec-768 kNN feature index (`.vbidx`)
+    vbidx_path = args.out_pth.with_suffix(".vbidx")
+    n_idx = _build_and_save_vbidx(dataset, vbidx_path, max_centroids=2048)
+    print(f"[INDEX] Built {n_idx}x768 target-speaker kNN index -> {vbidx_path}", flush=True)
+
     if args.export_onnx_dir is not None:
         exp_cmd = [
             sys.executable,
@@ -458,6 +504,10 @@ def main() -> int:
             exp_cmd.extend(["--profile-json", str(args.profile_json)])
         print(f"[AUTO-EXPORT] {' '.join(exp_cmd)}", flush=True)
         subprocess.run(exp_cmd, check=True)
+        if vbidx_path.exists():
+            dst_idx = args.export_onnx_dir / "feature_index.vbidx"
+            dst_idx.write_bytes(vbidx_path.read_bytes())
+            print(f"[INDEX] Bundled feature index -> {dst_idx}", flush=True)
 
     return 0
 

@@ -110,13 +110,19 @@ bool StreamingVoiceProcessor::ProcessHop(
         return true;
     }
 
+    const size_t lookahead = cfg_.streaming.lookahead_samples;
+    const size_t aligned_off =
+        (window_48k_.size() >= lookahead + hop48) ? (window_48k_.size() - lookahead - hop48) : 0;
+    const float* aligned_in = window_48k_.data() + aligned_off;
+
     float vad_gain = 0.0f;
-    const bool voice_active = vad_gate_.ProcessFrame(clean_hop, hop48, vad_gain);
+    const bool voice_active = vad_gate_.ProcessFrame(aligned_in, hop48, vad_gain);
     stats_.last_vad_active = voice_active;
     if (!voice_active) {
         ++stats_.vad_skipped_frames;
         std::fill(out_hop_48k, out_hop_48k + hop48, 0.0f);
         stats_.last_output_dbfs = -120.0f;
+        prev_rms_gain_ = 1.0f;
         if (!was_silent_) {
             // Reset temporal stitcher after prolonged silence (Broadcast NvAFX_Reset pattern)
             sola_.Reset();
@@ -156,37 +162,39 @@ bool StreamingVoiceProcessor::ProcessHop(
         return false;
     }
 
-    // Official RVC change_rms envelope blending (rms_mix_rate=0.25): smoothly matches
-    // converted speech dynamics to the time-aligned clean input segment so breaths &
-    // quiet endings sound human instead of flatly compressed.
-    const size_t lookahead = cfg_.streaming.lookahead_samples;
-    const size_t aligned_off =
-        (window_48k_.size() >= lookahead + hop48) ? (window_48k_.size() - lookahead - hop48) : 0;
-    double in_sq = 0.0;
-    double wet_sq = 0.0;
-    for (size_t i = 0; i < hop48; ++i) {
-        const double a = static_cast<double>(window_48k_[aligned_off + i]);
-        const double b = static_cast<double>(wet_hop_48k_[i]);
-        in_sq += a * a;
-        wet_sq += b * b;
-    }
-    const float in_rms = static_cast<float>(std::sqrt(in_sq / static_cast<double>(hop48)));
-    const float wet_rms = static_cast<float>(std::sqrt(wet_sq / static_cast<double>(hop48)));
-    float target_rms_gain = 1.0f;
-    if (wet_rms > 1e-4f && in_rms > 1e-5f) {
-        constexpr float kRmsMixRate = 0.25f;
-        target_rms_gain = std::clamp(
-            std::pow(in_rms / wet_rms, 1.0f - kRmsMixRate), 0.15f, 2.5f);
-    }
-    const float start_rms_gain = prev_rms_gain_;
-    prev_rms_gain_ = target_rms_gain;
-    const float inv_hop = 1.0f / static_cast<float>(std::max<size_t>(hop48, 1));
-
+    // Official RVC change_rms envelope blending (rms_mix_rate=0.25) computed at 20 ms
+    // sub-frame resolution (960 samples @ 48 kHz) so syllable onsets right after pauses
+    // never get ducked by a stale 160 ms silence gain.
+    constexpr size_t kRmsSubFrame = 960;
+    constexpr float kRmsMixRate = 0.25f;
     const float wet = std::clamp(cfg_.tuning.dry_wet_mix, 0.0f, 1.0f);
     const float dry = 1.0f - wet;
-    for (size_t i = 0; i < hop48; ++i) {
-        const float env_g = start_rms_gain + (target_rms_gain - start_rms_gain) * (static_cast<float>(i) * inv_hop);
-        out_hop_48k[i] = (wet * wet_hop_48k_[i] * env_g + dry * in_hop_48k[i]) * vad_gain;
+
+    for (size_t sub = 0; sub < hop48; sub += kRmsSubFrame) {
+        const size_t sub_len = std::min(kRmsSubFrame, hop48 - sub);
+        double in_sq = 0.0;
+        double wet_sq = 0.0;
+        for (size_t i = 0; i < sub_len; ++i) {
+            const double a = static_cast<double>(aligned_in[sub + i]);
+            const double b = static_cast<double>(wet_hop_48k_[sub + i]);
+            in_sq += a * a;
+            wet_sq += b * b;
+        }
+        const float in_rms = static_cast<float>(std::sqrt(in_sq / static_cast<double>(sub_len)));
+        const float wet_rms = static_cast<float>(std::sqrt(wet_sq / static_cast<double>(sub_len)));
+        float target_rms_gain = 1.0f;
+        if (wet_rms > 1e-4f && in_rms > 1e-5f) {
+            target_rms_gain = std::clamp(
+                std::pow(in_rms / wet_rms, 1.0f - kRmsMixRate), 0.20f, 2.5f);
+        }
+        const float start_g = prev_rms_gain_;
+        prev_rms_gain_ = target_rms_gain;
+        const float inv_sub = 1.0f / static_cast<float>(std::max<size_t>(sub_len, 1));
+        for (size_t i = 0; i < sub_len; ++i) {
+            const float env_g = start_g + (target_rms_gain - start_g) * (static_cast<float>(i) * inv_sub);
+            out_hop_48k[sub + i] =
+                (wet * wet_hop_48k_[sub + i] * env_g + dry * aligned_in[sub + i]) * vad_gain;
+        }
     }
 
     ApplyOutputGainAndLimiter(

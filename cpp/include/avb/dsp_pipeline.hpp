@@ -148,6 +148,33 @@ private:
     std::vector<float> twiddle_sin_;
 };
 
+// Pre-ContentVec 16 kHz cepstral Vocal-Tract Length Perturbation (VTLP) formant pre-aligner.
+// Warps ONLY the smooth spectral envelope (lifter=18) while leaving pitch harmonics & phase intact,
+// eliminating cross-gender male->female vocal-tract resonance leakage before ContentVec-768 (< 0.5 ms).
+class CepstralVtlpWarper16k {
+public:
+    CepstralVtlpWarper16k();
+
+    // Warps `in_16k[0..count)` into `out_16k[0..count)` with frequency scale `alpha` (1.0 = bypass).
+    void ProcessWindow(const float* in_16k, float* out_16k, size_t count, float alpha) noexcept;
+
+private:
+    static constexpr size_t kFftSize = 512;
+    static constexpr size_t kHopSize = 128;
+    static constexpr size_t kNumBins = kFftSize / 2 + 1;
+    static constexpr size_t kCepLifter = 18;
+
+    std::vector<float> window_;
+    std::vector<float> twiddle_cos_;
+    std::vector<float> twiddle_sin_;
+    std::vector<float> re_;
+    std::vector<float> im_;
+    std::vector<float> cep_re_;
+    std::vector<float> cep_im_;
+    std::vector<float> env_;
+    std::vector<float> norm_acc_;
+};
+
 // Soft tanh peak limiter + gain stage ensuring finite [-ceiling, +ceiling] output.
 void ApplyOutputGainAndLimiter(
     float* samples,

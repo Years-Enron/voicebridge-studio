@@ -16,7 +16,7 @@
     "formant_shift_semitones": 2.5,
     "f0_min_hz": 65.0,
     "f0_max_hz": 1100.0,
-    "index_blend_rate": 0.45,
+    "index_blend_rate": 0.72,
     "protect_voiceless": 0.33,
     "denoise_strength": 0.0,
     "dry_wet_mix": 1.0,
@@ -24,9 +24,9 @@
     "limiter_ceiling": 0.96
   },
   "vad": {
-    "open_threshold_dbfs": -44.0,
-    "close_threshold_dbfs": -50.0,
-    "hangover_ms": 200,
+    "open_threshold_dbfs": -48.0,
+    "close_threshold_dbfs": -54.0,
+    "hangover_ms": 320,
     "release_ms": 40.0
   },
   "models": {

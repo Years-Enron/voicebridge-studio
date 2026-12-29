@@ -473,14 +473,14 @@ class RvcV2Synthesizer48k(nn.Module):
             flow_head = max(head - 24, 0)
             dec_head = head - flow_head
             m_p, logs_p = self.enc_p(feats, pitch_coarse, skip_head=flow_head)
-            z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * 0.66666
+            z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * 0.35
             z = self.flow.forward_reverse(z_p, g)
             z = z[:, :, dec_head : dec_head + self.dec_frames]
             f0_dec = f0_synced[:, head : head + self.dec_frames]
             return self.dec(z, f0_dec, g)
 
         m_p, logs_p = self.enc_p(feats, pitch_coarse, skip_head=0)
-        z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * 0.66666
+        z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * 0.35
         z = self.flow.forward_reverse(z_p, g)
         return self.dec(z, f0_synced, g)
 
