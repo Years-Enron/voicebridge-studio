@@ -40,6 +40,8 @@
     "resources": {
       "../assets/presets/preset_male_zh_48k.wav": "assets/presets/preset_male_zh_48k.wav",
       "../assets/presets/preset_female_zh_48k.wav": "assets/presets/preset_female_zh_48k.wav",
+      "../assets/presets/ref_natural_female_zh_48k.wav": "assets/presets/ref_natural_female_zh_48k.wav",
+      "../assets/presets/ref_natural_male_zh_48k.wav": "assets/presets/ref_natural_male_zh_48k.wav",
       "../configs/voicebridge_mac.json": "configs/voicebridge_mac.json",
       "../configs/voicebridge_windows.json": "configs/voicebridge_windows.json",
       "../python/03_export_trt_sm120.py": "python/03_export_trt_sm120.py",
@@ -57,6 +59,8 @@
       "../python/sota/train_rvc_v2_adaptive.py": "python/sota/train_rvc_v2_adaptive.py",
       "../python/sota/export_rvc_v2_onnx.py": "python/sota/export_rvc_v2_onnx.py",
       "../python/sota/download_sota_bases.py": "python/sota/download_sota_bases.py",
+      "../python/sota/seed_vc_engine.py": "python/sota/seed_vc_engine.py",
+      "../python/sota/seed_vc_vendor": "python/sota/seed_vc_vendor",
       "../python/sota/seed_vc_zeroshot.py": "python/sota/seed_vc_zeroshot.py"
     },
     "macOS": {

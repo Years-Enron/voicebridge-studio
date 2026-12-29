@@ -27,6 +27,8 @@ pub struct AuditionArgs {
     pub dry_wet: f64,
     pub gain_db: f64,
     pub denoise: Option<f64>,
+    pub target_ref: Option<String>,
+    pub diffusion_steps: Option<u32>,
 }
 
 #[tauri::command]
@@ -89,35 +91,83 @@ pub async fn run_wav_audition(app: AppHandle, args: AuditionArgs) -> Result<Valu
             }
         }
 
-        let flag = backend_flag(&args.backend);
-        let mut cmd = Command::new(&bin);
-        apply_no_window(&mut cmd);
-        cmd.current_dir(resolve_writable_workdir(&app));
-        let mut host_args = vec![
-            "--config".to_string(),
-            cfg_path.to_string_lossy().into_owned(),
-            flag.to_string(),
-            "--pitch".to_string(),
-            format!("{:.3}", args.pitch),
-            "--formant".to_string(),
-            format!("{:.3}", args.formant),
-            "--dry-wet".to_string(),
-            format!("{:.3}", args.dry_wet),
-            "--gain".to_string(),
-            format!("{:.3}", args.gain_db),
-            "--in-wav".to_string(),
-            in_wav.to_string_lossy().into_owned(),
-            "--out-wav".to_string(),
-            out_wav.to_string_lossy().into_owned(),
-        ];
-        if let Some(d) = args.denoise {
-            host_args.push("--denoise".to_string());
-            host_args.push(format!("{d:.3}"));
-        }
-        let proc = cmd
-            .args(&host_args)
+        let workdir = resolve_writable_workdir(&app);
+        let proc = if args.backend == "seed-vc" {
+            let py = find_python_bin(&app);
+            let res_script = res_root.join("python").join("sota").join("seed_vc_engine.py");
+            let script = if res_script.exists() {
+                res_script
+            } else {
+                workdir.join("python").join("sota").join("seed_vc_engine.py")
+            };
+            let ref_arg = args.target_ref.unwrap_or_default().trim().to_string();
+            let resolved_ref = if !ref_arg.is_empty() && Path::new(&ref_arg).exists() {
+                PathBuf::from(ref_arg)
+            } else {
+                let ref_fname = if args.pitch < -1.5 {
+                    "ref_natural_male_zh_48k.wav"
+                } else {
+                    "ref_natural_female_zh_48k.wav"
+                };
+                let c1 = res_root.join("assets").join("presets").join(ref_fname);
+                if c1.exists() {
+                    c1
+                } else {
+                    workdir.join("assets").join("presets").join(ref_fname)
+                }
+            };
+            let mut cmd = Command::new(&py);
+            apply_no_window(&mut cmd);
+            cmd.current_dir(&workdir);
+            cmd.args([
+                script.to_string_lossy().as_ref(),
+                "--mode",
+                "wav",
+                "--in-wav",
+                in_wav.to_string_lossy().as_ref(),
+                "--out-wav",
+                out_wav.to_string_lossy().as_ref(),
+                "--target-ref",
+                resolved_ref.to_string_lossy().as_ref(),
+                "--diffusion-steps",
+                &args.diffusion_steps.unwrap_or(10).clamp(4, 25).to_string(),
+                "--dry-wet",
+                &format!("{:.3}", args.dry_wet),
+                "--gain",
+                &format!("{:.3}", args.gain_db),
+            ])
             .output()
-            .map_err(|e| format!("Failed to execute avb_host WAV mode: {e}"))?;
+            .map_err(|e| format!("Failed to execute Seed-VC WAV mode: {e}"))?
+        } else {
+            let flag = backend_flag(&args.backend);
+            let mut cmd = Command::new(&bin);
+            apply_no_window(&mut cmd);
+            cmd.current_dir(&workdir);
+            let mut host_args = vec![
+                "--config".to_string(),
+                cfg_path.to_string_lossy().into_owned(),
+                flag.to_string(),
+                "--pitch".to_string(),
+                format!("{:.3}", args.pitch),
+                "--formant".to_string(),
+                format!("{:.3}", args.formant),
+                "--dry-wet".to_string(),
+                format!("{:.3}", args.dry_wet),
+                "--gain".to_string(),
+                format!("{:.3}", args.gain_db),
+                "--in-wav".to_string(),
+                in_wav.to_string_lossy().into_owned(),
+                "--out-wav".to_string(),
+                out_wav.to_string_lossy().into_owned(),
+            ];
+            if let Some(d) = args.denoise {
+                host_args.push("--denoise".to_string());
+                host_args.push(format!("{d:.3}"));
+            }
+            cmd.args(&host_args)
+                .output()
+                .map_err(|e| format!("Failed to execute avb_host WAV mode: {e}"))?
+        };
 
         if !proc.status.success() {
             let err = String::from_utf8_lossy(&proc.stderr).trim().to_string();

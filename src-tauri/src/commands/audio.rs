@@ -2,8 +2,8 @@
 //! persistence, and hardware benchmark commands.
 
 use crate::paths::{
-    apply_no_window, backend_flag, find_sidecar_binary, resolve_writable_config,
-    resolve_writable_workdir, PROFILE_SCHEMA_VERSION,
+    apply_no_window, backend_flag, find_python_bin, find_resource_root, find_sidecar_binary,
+    resolve_writable_config, resolve_writable_workdir, PROFILE_SCHEMA_VERSION,
 };
 use crate::state::{stop_engine_internal, AppState, RunningEngine};
 use serde::Deserialize;
@@ -80,6 +80,8 @@ pub struct StartEngineArgs {
     pub dry_wet: Option<f64>,
     pub gain_db: Option<f64>,
     pub denoise: Option<f64>,
+    pub target_ref: Option<String>,
+    pub diffusion_steps: Option<u32>,
 }
 
 #[tauri::command]
@@ -90,14 +92,52 @@ pub fn start_engine(
 ) -> Result<Value, String> {
     stop_engine_internal(&state, Some(&app));
 
-    let bin = find_sidecar_binary()?;
-    let cfg_path = resolve_writable_config(&app)?;
-    let flag = backend_flag(&args.backend);
-
-    let mut cmd = Command::new(&bin);
-    apply_no_window(&mut cmd);
-    cmd.current_dir(resolve_writable_workdir(&app));
-    cmd.args(["--config", &cfg_path.to_string_lossy(), flag, "--ipc"]);
+    let workdir = resolve_writable_workdir(&app);
+    let is_seedvc = args.backend == "seed-vc";
+    let mut cmd = if is_seedvc {
+        let py = find_python_bin(&app);
+        let res_script = find_resource_root(&app)
+            .join("python")
+            .join("sota")
+            .join("seed_vc_engine.py");
+        let script = if res_script.exists() {
+            res_script
+        } else {
+            workdir.join("python").join("sota").join("seed_vc_engine.py")
+        };
+        if !script.exists() {
+            return Ok(json!({
+                "ok": false,
+                "error": format!("Seed-VC engine script not found: {}", script.display())
+            }));
+        }
+        let mut c = Command::new(&py);
+        apply_no_window(&mut c);
+        c.current_dir(&workdir);
+        c.args([
+            script.to_string_lossy().as_ref(),
+            "--mode",
+            "live",
+            "--ipc",
+            "--diffusion-steps",
+            &args.diffusion_steps.unwrap_or(6).clamp(4, 25).to_string(),
+        ]);
+        if let Some(ref r) = args.target_ref {
+            if !r.trim().is_empty() {
+                c.args(["--target-ref", r.trim()]);
+            }
+        }
+        c
+    } else {
+        let bin = find_sidecar_binary()?;
+        let cfg_path = resolve_writable_config(&app)?;
+        let flag = backend_flag(&args.backend);
+        let mut c = Command::new(&bin);
+        apply_no_window(&mut c);
+        c.current_dir(&workdir);
+        c.args(["--config", &cfg_path.to_string_lossy(), flag, "--ipc"]);
+        c
+    };
 
     if let Some(ref d) = args.input_device {
         if !d.is_empty() {
@@ -156,6 +196,8 @@ pub fn start_engine(
         let _ = app.emit("telemetry", &guard.telemetry);
     }
 
+    let ready_flag = Arc::new(Mutex::new(false));
+    let ready_flag_reader = ready_flag.clone();
     let state_clone = state.inner().clone();
     let app_clone = app.clone();
     let err_buf_out = err_buf.clone();
@@ -167,7 +209,11 @@ pub fn start_engine(
             }
             if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
                 match v.get("type").and_then(Value::as_str) {
+                    Some("ready") => {
+                        *ready_flag_reader.lock().unwrap() = true;
+                    }
                     Some("telemetry") => {
+                        *ready_flag_reader.lock().unwrap() = true;
                         let snap = {
                             let mut guard = state_clone.0.lock().unwrap();
                             let t = &mut guard.telemetry;
@@ -214,7 +260,16 @@ pub fn start_engine(
         let _ = app_clone.emit("telemetry", &snap);
     });
 
-    thread::sleep(Duration::from_millis(180));
+    if is_seedvc {
+        for _ in 0..100 {
+            if *ready_flag.lock().unwrap() || !state.0.lock().unwrap().telemetry.running {
+                break;
+            }
+            thread::sleep(Duration::from_millis(150));
+        }
+    } else {
+        thread::sleep(Duration::from_millis(180));
+    }
     let guard = state.0.lock().unwrap();
     if !guard.telemetry.running {
         return Ok(json!({
@@ -243,6 +298,8 @@ pub struct TuneArgs {
     pub gain_db: Option<f64>,
     pub denoise: Option<f64>,
     pub bypass: Option<bool>,
+    pub target_ref: Option<String>,
+    pub diffusion_steps: Option<u32>,
 }
 
 #[tauri::command]
@@ -271,6 +328,14 @@ pub fn tune_engine(state: State<'_, AppState>, args: TuneArgs) -> Result<Value, 
     }
     if let Some(b) = args.bypass {
         let _ = writeln!(stdin, "SET_BYPASS {}", if b { 1 } else { 0 });
+    }
+    if let Some(ref r) = args.target_ref {
+        if !r.trim().is_empty() {
+            let _ = writeln!(stdin, "SET_TARGET_REF {}", r.trim());
+        }
+    }
+    if let Some(s) = args.diffusion_steps {
+        let _ = writeln!(stdin, "SET_STEPS {}", s.clamp(4, 25));
     }
     let _ = stdin.flush();
     Ok(json!({ "ok": true }))
@@ -373,15 +438,40 @@ pub fn save_config(app: AppHandle, args: SaveConfigArgs) -> Result<Value, String
 #[tauri::command]
 pub async fn run_benchmark(app: AppHandle, backend: String, hops: u32) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let bin = find_sidecar_binary()?;
-        let cfg_path = resolve_writable_config(&app)?;
-        let flag = backend_flag(&backend);
-
-        let mut cmd = Command::new(&bin);
-        apply_no_window(&mut cmd);
-        cmd.current_dir(resolve_writable_workdir(&app));
-        let out = cmd
-            .args([
+        let workdir = resolve_writable_workdir(&app);
+        let out = if backend == "seed-vc" {
+            let py = find_python_bin(&app);
+            let res_script = find_resource_root(&app)
+                .join("python")
+                .join("sota")
+                .join("seed_vc_engine.py");
+            let script = if res_script.exists() {
+                res_script
+            } else {
+                workdir.join("python").join("sota").join("seed_vc_engine.py")
+            };
+            let mut cmd = Command::new(&py);
+            apply_no_window(&mut cmd);
+            cmd.current_dir(&workdir);
+            cmd.args([
+                script.to_string_lossy().as_ref(),
+                "--mode",
+                "benchmark",
+                "--diffusion-steps",
+                "6",
+                "--hops",
+                &hops.clamp(6, 12).to_string(),
+            ])
+            .output()
+            .map_err(|e| format!("Failed to run Seed-VC benchmark: {e}"))?
+        } else {
+            let bin = find_sidecar_binary()?;
+            let cfg_path = resolve_writable_config(&app)?;
+            let flag = backend_flag(&backend);
+            let mut cmd = Command::new(&bin);
+            apply_no_window(&mut cmd);
+            cmd.current_dir(&workdir);
+            cmd.args([
                 "--config",
                 &cfg_path.to_string_lossy(),
                 flag,
@@ -389,7 +479,8 @@ pub async fn run_benchmark(app: AppHandle, backend: String, hops: u32) -> Result
                 &hops.to_string(),
             ])
             .output()
-            .map_err(|e| format!("Failed to run benchmark: {e}"))?;
+            .map_err(|e| format!("Failed to run benchmark: {e}"))?
+        };
 
         let combined = format!(
             "{}\n{}",

@@ -61,7 +61,9 @@ export async function toggleEngine() {
         formant: parseFloat(document.getElementById('formantSlider').value),
         dry_wet: parseFloat(document.getElementById('dryWetSlider').value),
         gain_db: parseFloat(document.getElementById('gainSlider').value),
-        denoise: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.7'),
+        denoise: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.0'),
+        target_ref: document.getElementById('seedvcRefPath')?.value?.trim() || undefined,
+        diffusion_steps: parseInt(document.getElementById('seedvcStepsSlider')?.value ?? '6', 10),
       },
     });
     if (!data.ok) {
@@ -105,7 +107,9 @@ export async function runBenchmark() {
   const btn = document.getElementById('benchRunBtn');
   const out = document.getElementById('benchOut');
   btn.disabled = true;
-  const hops = appState.selectedBackend === 'onnx' ? 30 : 120;
+  const hops = appState.selectedBackend === 'seed-vc'
+    ? 8
+    : (appState.selectedBackend === 'onnx' ? 30 : 120);
   out.textContent = t('bench_running', { backend: appState.selectedBackend, hops });
   try {
     const d = await safeInvoke('run_benchmark', { backend: appState.selectedBackend, hops });
@@ -145,7 +149,9 @@ export async function runCustomAudition() {
         formant: parseFloat(document.getElementById('formantSlider').value),
         dry_wet: parseFloat(document.getElementById('dryWetSlider').value),
         gain_db: parseFloat(document.getElementById('gainSlider').value),
-        denoise: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.7'),
+        denoise: parseFloat(document.getElementById('denoiseSlider')?.value ?? '0.0'),
+        target_ref: document.getElementById('seedvcRefPath')?.value?.trim() || undefined,
+        diffusion_steps: parseInt(document.getElementById('seedvcStepsSlider')?.value ?? '10', 10),
       },
     });
     if (!d.ok) {

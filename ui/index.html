@@ -217,6 +217,17 @@
             <div class="fader-head"><label for="denoiseSlider" data-i18n="lbl_denoise">内置实时降噪 Noise Suppression（自动消除风扇、键盘与环境底噪）</label><span class="fader-val" id="denoiseVal">0%</span></div>
             <input type="range" id="denoiseSlider" min="0" max="1" step="0.05" value="0.0" oninput="onTuneChange()" />
           </div>
+          <div>
+            <div class="fader-head"><label for="seedvcRefPath" data-i18n="lbl_seedvc_ref">Seed-VC 零样本目标参考音（留空自动匹配内置真人男女声，或任选 5–15 秒 WAV）</label></div>
+            <div class="path-row">
+              <input type="text" id="seedvcRefPath" data-i18n-placeholder="ph_seedvc_ref" placeholder="默认内置自然真人音色（或选本地 5–15 秒 WAV）" onchange="onTuneChange()" />
+              <button type="button" class="btn-browse" data-i18n="btn_browse" onclick="pickPathFor('seedvcRefPath','file','选择 Seed-VC 零样本目标参考音 WAV')">浏览...</button>
+            </div>
+          </div>
+          <div>
+            <div class="fader-head"><label for="seedvcStepsSlider" data-i18n="lbl_seedvc_steps">Seed-VC 扩散步数（6 步实时低延迟 · 10–25 步演播室超真实）</label><span class="fader-val" id="seedvcStepsVal">6 步</span></div>
+            <input type="range" id="seedvcStepsSlider" min="4" max="25" step="1" value="6" oninput="onTuneChange()" />
+          </div>
         </div>
       </div>
     </section>
@@ -315,6 +326,10 @@
 
           <label class="fld" data-i18n="lbl_engine">底层推理引擎</label>
           <div class="engine-pills">
+            <button class="engine-pill" data-backend="seed-vc" style="grid-column:1 / -1;" onclick="selectBackend(this)">
+              <span data-i18n="eng_seedvc_name">Seed-VC 超真实真人</span>
+              <small data-i18n="eng_seedvc_sub">DiT + BigVGAN v2 · 零样本 5秒像真人</small>
+            </button>
             <button class="engine-pill selected" data-backend="dsp-anime" onclick="selectBackend(this)">
               <span data-i18n="eng_dsp_name">多风格 DSP 引擎</span>
               <small data-i18n="eng_dsp_sub">反向插值共振峰 · ~0.9ms</small>
