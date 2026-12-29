@@ -45,7 +45,7 @@ export function renderUpdateBanner() {
   const notesEl = document.getElementById('updateBannerNotes');
   if (titleEl) {
     titleEl.textContent = t('upd_banner_title', {
-      cur: latestUpdate.current_version || '2.0.3',
+      cur: latestUpdate.current_version || '2.0.4',
       ver: latestUpdate.version || '',
     });
   }
@@ -90,7 +90,7 @@ export async function checkForUpdate(manual = false) {
   if (res && res.ok && res.offline) {
     showToast(t('upd_toast_offline'));
   } else if (res && res.ok) {
-    showToast(t('upd_toast_latest', { ver: res.current_version || '2.0.3' }));
+    showToast(t('upd_toast_latest', { ver: res.current_version || '2.0.4' }));
   } else {
     showToast(t('upd_toast_error', { err: (res && res.error) || 'unknown' }));
   }

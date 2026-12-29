@@ -346,7 +346,7 @@ const TAURI_MOCK_SCRIPT = `
         switch (cmd) {
           case 'get_status':
             return {
-              ok: true, app_version: '2.0.3', os: 'macos', arch: 'aarch64', host_exists: true,
+              ok: true, app_version: '2.0.4', os: 'macos', arch: 'aarch64', host_exists: true,
               config: st.config,
               telemetry: { running: st.running, bypass: st.bypass, in_dbfs: -120, out_dbfs: -120, avg_hop_ms: 0, rtf: 0, vad_active: false, last_error: '' }
             };
@@ -497,7 +497,7 @@ const TAURI_MOCK_SCRIPT = `
             return { ok: true, already_installed: true, message: 'BlackHole 2ch ready' };
           case 'check_for_update':
             if (st.updateOverride) return st.updateOverride;
-            return { ok: true, available: false, offline: false, current_version: '2.0.3' };
+            return { ok: true, available: false, offline: false, current_version: '2.0.4' };
           case 'install_update':
             return { ok: true };
           default:
@@ -1320,8 +1320,8 @@ async function main() {
         ok: true,
         available: true,
         offline: false,
-        current_version: '2.0.3',
-        version: '2.0.4',
+        current_version: '2.0.4',
+        version: '2.0.5',
         notes: 'Signed Ed25519 in-app auto-updater & 5-vendor GPU optimizations',
         pub_date: '2026-12-29T00:00:00Z'
       };
@@ -1335,7 +1335,7 @@ async function main() {
       window.setLanguage('ru');
       const ruTitle = document.getElementById('updateBannerTitle').textContent;
       window.setLanguage('zh');
-      window.__TEST_STATE__.emit('update-progress', { phase: 'downloading', version: '2.0.4', downloaded: 5242880, total: 10485760, percent: 50 });
+      window.__TEST_STATE__.emit('update-progress', { phase: 'downloading', version: '2.0.5', downloaded: 5242880, total: 10485760, percent: 50 });
       const progWidth = document.getElementById('updateProgressFill').style.width;
       window.dismissUpdateBanner();
       const hiddenAfterDismiss = getComputedStyle(banner).display === 'none';
@@ -1345,9 +1345,9 @@ async function main() {
     const updOk =
       upd01.visibleAfterCheck &&
       upd01.btnHasClass &&
-      upd01.zhTitle.includes('2.0.4') &&
-      upd01.enTitle.includes('2.0.4') &&
-      upd01.ruTitle.includes('2.0.4') &&
+      upd01.zhTitle.includes('2.0.5') &&
+      upd01.enTitle.includes('2.0.5') &&
+      upd01.ruTitle.includes('2.0.5') &&
       upd01.progWidth === '50%' &&
       upd01.hiddenAfterDismiss;
     record(
