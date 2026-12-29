@@ -295,6 +295,7 @@ struct OnnxVoiceEngine::Impl {
     // Pre-allocated staging buffers (zero runtime heap allocations in RunWindow)
     std::vector<float> audio_16k_staging;
     std::vector<float> f0_mapped_staging;
+    size_t vocoder_expected_frames = 0;
 };
 
 OnnxVoiceEngine::OnnxVoiceEngine() : impl_(std::make_unique<Impl>()) {}
@@ -447,6 +448,16 @@ bool OnnxVoiceEngine::Load(const VoiceProfileConfig& config, std::string& out_er
     impl_->audio_16k_staging.assign(total_window_16k, 0.0f);
     impl_->f0_mapped_staging.assign(1024, 0.0f);
 
+    impl_->vocoder_expected_frames = 0;
+    try {
+        auto voc_in0 = impl_->vocoder_session->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
+        if (voc_in0.size() >= 2 && voc_in0[1] > 0) {
+            impl_->vocoder_expected_frames = static_cast<size_t>(voc_in0[1]);
+        }
+    } catch (...) {
+        impl_->vocoder_expected_frames = 0;
+    }
+
     impl_->cfg = config;
     impl_->pitch_mapper = AnimePitchMapper(config.tuning);
     impl_->loaded = true;
@@ -510,9 +521,27 @@ bool OnnxVoiceEngine::RunWindow(
         const float* f0_raw = f0_outs[0].GetTensorData<float>();
         impl_->pitch_mapper.TransformF0(f0_raw, impl_->f0_mapped_staging.data(), f0_len);
 
-        const int64_t f0_shape[2] = {1, static_cast<int64_t>(f0_len)};
+        const auto feat_shape = feat_outs[0].GetTensorTypeAndShapeInfo().GetShape();
+        const size_t feat_frames = (feat_shape.size() >= 2 && feat_shape[1] > 0)
+                                       ? static_cast<size_t>(feat_shape[1])
+                                       : f0_len;
+        const size_t feat_dim = (feat_shape.size() >= 3 && feat_shape[2] > 0)
+                                    ? static_cast<size_t>(feat_shape[2])
+                                    : 768;
+        const size_t avail_frames = std::min(feat_frames, f0_len);
+        const size_t voc_frames = (impl_->vocoder_expected_frames > 0 && impl_->vocoder_expected_frames <= avail_frames)
+                                      ? impl_->vocoder_expected_frames
+                                      : avail_frames;
+        const size_t start_frame = avail_frames - voc_frames;
+
+        float* feat_data = feat_outs[0].GetTensorMutableData<float>();
+        const int64_t voc_feat_shape[3] = {1, static_cast<int64_t>(voc_frames), static_cast<int64_t>(feat_dim)};
+        Ort::Value feat_slice_tensor = Ort::Value::CreateTensor<float>(
+            mem, feat_data + start_frame * feat_dim, voc_frames * feat_dim, voc_feat_shape, 3);
+
+        const int64_t f0_shape[2] = {1, static_cast<int64_t>(voc_frames)};
         Ort::Value f0_mapped_tensor = Ort::Value::CreateTensor<float>(
-            mem, impl_->f0_mapped_staging.data(), f0_len, f0_shape, 2);
+            mem, impl_->f0_mapped_staging.data() + start_frame, voc_frames, f0_shape, 2);
 
         float formant_val = impl_->cfg.tuning.formant_shift_semitones;
         const int64_t formant_shape[1] = {1};
@@ -523,7 +552,7 @@ bool OnnxVoiceEngine::RunWindow(
         const char* voc_out_names[] = {"audio_48k"};
         std::vector<Ort::Value> voc_inputs;
         voc_inputs.reserve(3);
-        voc_inputs.push_back(std::move(feat_outs[0]));
+        voc_inputs.push_back(std::move(feat_slice_tensor));
         voc_inputs.push_back(std::move(f0_mapped_tensor));
         voc_inputs.push_back(std::move(formant_tensor));
 

@@ -4,9 +4,9 @@
   "streaming": {
     "sample_rate": 48000,
     "io_frame_samples": 480,
-    "hop_samples": 5280,
-    "context_samples": 5280,
-    "lookahead_samples": 960,
+    "hop_samples": 6720,
+    "context_samples": 20160,
+    "lookahead_samples": 3840,
     "sola_overlap_samples": 480,
     "sola_search_samples": 480
   },
@@ -18,7 +18,7 @@
     "f0_max_hz": 1100.0,
     "index_blend_rate": 0.45,
     "protect_voiceless": 0.33,
-    "denoise_strength": 0.7,
+    "denoise_strength": 0.35,
     "dry_wet_mix": 1.0,
     "output_gain_db": 0.0,
     "limiter_ceiling": 0.96

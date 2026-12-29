@@ -258,9 +258,9 @@ bool TensorRtVoiceEngine::Load(const VoiceProfileConfig& config, std::string& ou
         return false;
     }
 
-    if (impl_->content_slot.out0_bytes != impl_->vocoder_slot.in0_bytes ||
-        impl_->f0_slot.out0_bytes != impl_->vocoder_slot.in1_bytes) {
-        out_error = "Tensor byte-size mismatch between ContentVec/RMVPE outputs and Vocoder inputs.";
+    if (impl_->content_slot.out0_bytes < impl_->vocoder_slot.in0_bytes ||
+        impl_->f0_slot.out0_bytes < impl_->vocoder_slot.in1_bytes) {
+        out_error = "Frontend ContentVec/RMVPE output smaller than Vocoder input tensor.";
         impl_->Release();
         return false;
     }
@@ -334,11 +334,15 @@ bool TensorRtVoiceEngine::RunWindow(
 
     impl_->pitch_mapper.TransformF0(impl_->h_f0_raw, impl_->h_f0_mapped, impl_->f0_frames);
 
-    // 3. Feed device-resident ContentVec features + mapped anime F0 + pinned formant shift to 48 kHz vocoder
+    // 3. Feed trailing slice of device-resident ContentVec features + mapped F0 + formant shift to 48 kHz vocoder
     *impl_->h_formant_shift = impl_->cfg.tuning.formant_shift_semitones;
-    if (cudaMemcpyAsync(impl_->vocoder_slot.d_in0, impl_->content_slot.d_out0,
+    const size_t feat_byte_offset = impl_->content_slot.out0_bytes - impl_->vocoder_slot.in0_bytes;
+    const size_t voc_f0_frames = impl_->vocoder_slot.in1_bytes / sizeof(float);
+    const size_t f0_frame_offset = impl_->f0_frames - voc_f0_frames;
+    const auto* feat_src = static_cast<const uint8_t*>(impl_->content_slot.d_out0) + feat_byte_offset;
+    if (cudaMemcpyAsync(impl_->vocoder_slot.d_in0, feat_src,
                         impl_->vocoder_slot.in0_bytes, cudaMemcpyDeviceToDevice, impl_->stream) != cudaSuccess ||
-        cudaMemcpyAsync(impl_->vocoder_slot.d_in1, impl_->h_f0_mapped,
+        cudaMemcpyAsync(impl_->vocoder_slot.d_in1, impl_->h_f0_mapped + f0_frame_offset,
                         impl_->vocoder_slot.in1_bytes, cudaMemcpyHostToDevice, impl_->stream) != cudaSuccess ||
         cudaMemcpyAsync(impl_->vocoder_slot.d_in2, impl_->h_formant_shift, sizeof(float),
                         cudaMemcpyHostToDevice, impl_->stream) != cudaSuccess) {

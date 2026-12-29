@@ -243,11 +243,13 @@ class SourceModuleHnNSF(nn.Module):
         self.l_linear = nn.Linear(harmonic_num + 1, 1)
 
     def forward(self, f0_up: torch.Tensor) -> torch.Tensor:
-        # f0_up: [B, T48, 1]
+        # f0_up: [B, T48, 1] — official RVC v2 SineGen harmonic + unvoiced Gaussian noise excitation
         uv = (f0_up > 10.0).to(f0_up.dtype)
         rad_values = (f0_up / float(self.sampling_rate)) % 1.0
         phase = torch.cumsum(rad_values, dim=1) * (2.0 * math.pi)
-        sine = torch.sin(phase) * 0.1 * uv
+        noise_amp = uv * 0.003 + (1.0 - uv) * (0.1 / 3.0)
+        noise = noise_amp * torch.randn_like(phase)
+        sine = torch.sin(phase) * 0.1 * uv + noise
         return torch.tanh(self.l_linear(sine))
 
 
@@ -391,17 +393,18 @@ class RvcV2Synthesizer48k(nn.Module):
         formant_shift: torch.Tensor,
     ) -> torch.Tensor:
         # feats: [1, F, 768], f0_hz: [1, F], formant_shift: [1] -> audio_48k: [1, F * 480]
-        # Apply gentle vocal-tract formant scaling onto coarse pitch index while keeping harmonic F0 exact
-        formant_scale = torch.pow(2.0, formant_shift / 12.0)
-        pitch_coarse = self._f0_hz_to_coarse_pitch(f0_hz * formant_scale)
-        m_p, _ = self.enc_p(feats, pitch_coarse)
+        # Keep formant_shift input bound in the ONNX ABI without desynchronizing enc_p pitch_coarse from dec f0_hz.
+        f0_synced = f0_hz + (formant_shift.sum() * 0.0)
+        pitch_coarse = self._f0_hz_to_coarse_pitch(f0_synced)
+        m_p, logs_p = self.enc_p(feats, pitch_coarse)
+        z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * 0.66666
         if self.use_custom_g:
             g = self.custom_g
         else:
             sid = torch.tensor([self.default_sid], device=feats.device, dtype=torch.long)
             g = self.emb_g(sid).unsqueeze(-1)  # [1, 256, 1]
-        z = self.flow.forward_reverse(m_p, g)
-        return self.dec(z, f0_hz, g)
+        z = self.flow.forward_reverse(z_p, g)
+        return self.dec(z, f0_synced, g)
 
     def remove_weight_norm(self) -> None:
         self.flow.remove_weight_norm()

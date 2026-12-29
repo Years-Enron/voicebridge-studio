@@ -6,10 +6,10 @@ Works with BOTH:
   - Official pretrained 109-speaker `models/sota_bases/pretrained_v2/f0G48k.pth` (choose --speaker-id 0..108)
   - ANY community or fine-tuned RVC v2 48 kHz `.pth` voice model (--rvc-pth <your_voice.pth>)
 
-Output files (exact C++20 contract):
-  - content_encoder.onnx : audio_16k [1, 3840] -> feats [1, 24, 768]
-  - rmvpe.onnx           : audio_16k [1, 3840] -> f0_hz [1, 24]
-  - vocoder_48k.onnx     : feats [1, 24, 768], f0_hz [1, 24], formant_shift [1] -> audio_48k [1, 11520]
+Output files (exact C++20 contract — 640 ms frontend context + 320 ms sliced vocoder):
+  - content_encoder.onnx : audio_16k [1, 10240] -> feats [1, 64, 768]
+  - rmvpe.onnx           : audio_16k [1, 10240] -> f0_hz [1, 64]
+  - vocoder_48k.onnx     : feats [1, 32, 768], f0_hz [1, 32], formant_shift [1] -> audio_48k [1, 15360]
 """
 
 from __future__ import annotations
@@ -27,9 +27,10 @@ from sota.rmvpe_net import RmvpeNet
 from sota.rvc_v2_synth import RvcV2Synthesizer48k
 
 
-WINDOW_16K = 3840
-FRAMES_100HZ = 24
-WINDOW_48K = 11520
+WINDOW_16K = 10240          # 640 ms @ 16 kHz (64 frames @ 100 Hz; exact multiple of 32 for RMVPE -> zero right padding!)
+FRONTEND_FRAMES_100HZ = 64
+VOCODER_FRAMES_100HZ = 32   # 320 ms trailing slice synthesized by NSF-HiFiGAN (2x faster with full 640 ms phonetic context)
+VOCODER_WINDOW_48K = 15360  # 32 * 480 samples @ 48 kHz
 
 
 def main() -> int:
@@ -61,8 +62,8 @@ def main() -> int:
     vocoder_onnx = args.out_dir / "vocoder_48k.onnx"
 
     dummy_16k = torch.randn(1, WINDOW_16K, dtype=torch.float32)
-    dummy_feats = torch.randn(1, FRAMES_100HZ, 768, dtype=torch.float32)
-    dummy_f0 = torch.full((1, FRAMES_100HZ), 220.0, dtype=torch.float32)
+    dummy_feats = torch.randn(1, VOCODER_FRAMES_100HZ, 768, dtype=torch.float32)
+    dummy_f0 = torch.full((1, VOCODER_FRAMES_100HZ), 220.0, dtype=torch.float32)
     dummy_formant = torch.tensor([0.0], dtype=torch.float32)
 
     with torch.no_grad():
@@ -70,7 +71,7 @@ def main() -> int:
             print(f"[LOAD] ContentVec-768 from {args.hubert_pt}...", flush=True)
             hubert = ContentVec768.from_fairseq_checkpoint(args.hubert_pt)
             y_feat = hubert(dummy_16k)
-            assert tuple(y_feat.shape) == (1, FRAMES_100HZ, 768), f"Unexpected ContentVec shape: {y_feat.shape}"
+            assert tuple(y_feat.shape) == (1, FRONTEND_FRAMES_100HZ, 768), f"Unexpected ContentVec shape: {y_feat.shape}"
             print(f"[EXPORT] -> {content_onnx} shape={tuple(y_feat.shape)}", flush=True)
             torch.onnx.export(
                 hubert,
@@ -86,7 +87,7 @@ def main() -> int:
             print(f"[LOAD] RMVPE from {args.rmvpe_pt}...", flush=True)
             rmvpe = RmvpeNet.from_checkpoint(args.rmvpe_pt)
             y_f0 = rmvpe(dummy_16k)
-            assert tuple(y_f0.shape) == (1, FRAMES_100HZ), f"Unexpected RMVPE shape: {y_f0.shape}"
+            assert tuple(y_f0.shape) == (1, FRONTEND_FRAMES_100HZ), f"Unexpected RMVPE shape: {y_f0.shape}"
             print(f"[EXPORT] -> {rmvpe_onnx} shape={tuple(y_f0.shape)}", flush=True)
             torch.onnx.export(
                 rmvpe,
@@ -115,7 +116,7 @@ def main() -> int:
             alignment_mode = ad.get("mode", "fused_768")
             print(f"[FUSE] Algebraically fused 768x768 de-leakage adapter ({alignment_mode}) into enc_p.emb_phone (0ms overhead)", flush=True)
         y_wav = synth(dummy_feats, dummy_f0, dummy_formant)
-        assert tuple(y_wav.shape) == (1, WINDOW_48K), f"Unexpected RVC vocoder shape: {y_wav.shape}"
+        assert tuple(y_wav.shape) == (1, VOCODER_WINDOW_48K), f"Unexpected RVC vocoder shape: {y_wav.shape}"
         print(f"[EXPORT] -> {vocoder_onnx} shape={tuple(y_wav.shape)}", flush=True)
         torch.onnx.export(
             synth,
@@ -137,8 +138,9 @@ def main() -> int:
         "speaker_mix": speaker_weights,
         "alignment_mode": alignment_mode,
         "window_16k": WINDOW_16K,
-        "frames_100hz": FRAMES_100HZ,
-        "window_48k": WINDOW_48K,
+        "frames_100hz": FRONTEND_FRAMES_100HZ,
+        "vocoder_frames_100hz": VOCODER_FRAMES_100HZ,
+        "window_48k": VOCODER_WINDOW_48K,
         "feat_dim": 768,
     }
     meta_path = args.out_dir / "onnx_meta.json"
@@ -153,17 +155,19 @@ def main() -> int:
         cfg["models"]["f0_extractor_engine"] = str(rmvpe_onnx.resolve())
         cfg["models"]["vocoder_generator_engine"] = str(vocoder_onnx.resolve())
         cfg["models"]["metadata_json"] = str(meta_path.resolve())
-        # Tune streaming hop/SOLA window for full 100M-param RVC v2 on macOS Apple Silicon
-        # while keeping total window = 11520 (240 ms) exact.
+        # Bind 640 ms frontend window (30720 samples @ 48 kHz = 64 frames @ 100 Hz)
+        st = cfg.setdefault("streaming", {})
+        st["sample_rate"] = 48000
+        st["io_frame_samples"] = 480
+        st["lookahead_samples"] = 3840
+        st["sola_overlap_samples"] = 480
+        st["sola_search_samples"] = 480
         if sys.platform == "darwin":
-            st = cfg.setdefault("streaming", {})
-            st["sample_rate"] = 48000
-            st["io_frame_samples"] = 480
-            st["hop_samples"] = 5280
-            st["context_samples"] = 5280
-            st["lookahead_samples"] = 960
-            st["sola_overlap_samples"] = 480
-            st["sola_search_samples"] = 480
+            st["hop_samples"] = 6720
+            st["context_samples"] = 20160
+        else:
+            st["hop_samples"] = 1920
+            st["context_samples"] = 24960
         args.profile_json.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
         print(f"[UPDATED] Bound SOTA RVC v2 ONNX paths into {args.profile_json}", flush=True)
 

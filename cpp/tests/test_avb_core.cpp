@@ -49,14 +49,14 @@ void TestConfigLoader() {
     AVB_CHECK(cfg.models.vocoder_generator_engine.has_value());
     AVB_CHECK(cfg.models.expected_gpu_sm == "apple_mps");
 
-    // Verify Windows RTX 5070 Ti profile also satisfies schema v2 & 11520-sample tensor window
+    // Verify Windows & macOS profiles both satisfy schema v2 & 30720-sample (640 ms, 64-frame RMVPE-aligned) window
     avb::VoiceProfileConfig win_cfg;
     const auto win_path = RepoConfigPath("voicebridge_windows.json").string();
     AVB_CHECK(avb::LoadProfileConfigFromFile(win_path, win_cfg, err));
     AVB_CHECK(win_cfg.schema_version == avb::kProfileSchemaVersion);
     const uint32_t mac_win = cfg.streaming.context_samples + cfg.streaming.hop_samples + cfg.streaming.lookahead_samples;
     const uint32_t win_win = win_cfg.streaming.context_samples + win_cfg.streaming.hop_samples + win_cfg.streaming.lookahead_samples;
-    AVB_CHECK(mac_win == 11520 && win_win == 11520);
+    AVB_CHECK(mac_win == 30720 && win_win == 30720);
 
     // Reject missing schema_version, outdated schema_version, invalid sample rate, out-of-range pitch, malformed JSON
     avb::VoiceProfileConfig bad_cfg;

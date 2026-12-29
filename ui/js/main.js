@@ -144,7 +144,7 @@ async function bootstrap() {
     document.getElementById('dryWetSlider').value = st.config.tuning.dry_wet_mix ?? 1.0;
     document.getElementById('gainSlider').value = st.config.tuning.output_gain_db ?? 0.0;
     const dnsEl = document.getElementById('denoiseSlider');
-    if (dnsEl) dnsEl.value = st.config.tuning.denoise_strength ?? 0.7;
+    if (dnsEl) dnsEl.value = st.config.tuning.denoise_strength ?? 0.35;
     const matched = VOICE_ROLES.find(
       r => Math.abs(r.pitch - savedPitch) < 0.05 && Math.abs(r.formant - savedFormant) < 0.05
     );
