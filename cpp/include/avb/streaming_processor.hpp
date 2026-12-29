@@ -60,6 +60,7 @@ private:
     bool initialized_ = false;
     bool bypass_ = false;
     bool was_silent_ = true;
+    float prev_rms_gain_ = 1.0f;
     EngineRuntimeStats stats_{};
 };
 

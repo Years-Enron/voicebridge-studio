@@ -7,7 +7,7 @@
     "hop_samples": 1920,
     "context_samples": 24960,
     "lookahead_samples": 3840,
-    "sola_overlap_samples": 480,
+    "sola_overlap_samples": 960,
     "sola_search_samples": 480
   },
   "tuning": {
@@ -18,7 +18,7 @@
     "f0_max_hz": 1100.0,
     "index_blend_rate": 0.45,
     "protect_voiceless": 0.33,
-    "denoise_strength": 0.35,
+    "denoise_strength": 0.0,
     "dry_wet_mix": 1.0,
     "output_gain_db": 0.0,
     "limiter_ceiling": 0.96

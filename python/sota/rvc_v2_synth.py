@@ -1,17 +1,19 @@
-"""Exact PyTorch implementation of RVC v2 48 kHz Synthesizer (`SynthesizerTrnMs768NSFsid`).
+"""Exact PyTorch implementation of RVC v2 48 kHz Synthesizer (`SynthesizerTrnMs768NSFsid`)
+and its training-time PosteriorEncoder (`enc_q`), mathematically aligned with official RVC-Project.
 
 Loads BOTH official `pretrained_v2/f0G48k.pth` (109 pretrained real human speakers!) AND any
 community/self-trained RVC v2 48 kHz `.pth` voice model with zero missing inference keys.
 Exposes a clean ONNX-exportable wrapper matching VoiceBridge's exact C++20 contract:
   inputs : feats [1, F, 768], f0_hz [1, F], formant_shift [1]
-  output : audio_48k [1, F * 480]
+  output : audio_48k [1, dec_frames * 480] (official `skip_head`: enc_p sees full F frames,
+           flow keeps 24-frame left margin, dec synthesizes trailing `dec_frames` frames).
 """
 
 from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 import torch
 import torch.nn as nn
@@ -41,6 +43,8 @@ class LayerNorm1d(nn.Module):
 
 
 class MultiHeadAttentionRel(nn.Module):
+    """Exact official VITS/RVC relative-position self-attention with zero-padded out-of-window distances."""
+
     def __init__(self, channels: int, out_channels: int, n_heads: int, window_size: int = 10) -> None:
         super().__init__()
         self.channels = channels
@@ -55,11 +59,6 @@ class MultiHeadAttentionRel(nn.Module):
         self.emb_rel_k = nn.Parameter(torch.randn(1, 2 * window_size + 1, self.k_channels) * (self.k_channels ** -0.5))
         self.emb_rel_v = nn.Parameter(torch.randn(1, 2 * window_size + 1, self.k_channels) * (self.k_channels ** -0.5))
 
-    def _rel_pos_indices(self, length: int, device: torch.device) -> torch.Tensor:
-        pos = torch.arange(length, device=device)
-        rel = pos.unsqueeze(0) - pos.unsqueeze(1)  # [T, T]
-        return torch.clamp(rel + self.window_size, 0, 2 * self.window_size)
-
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x: [B, C, T]
         b, c, t = x.shape
@@ -67,14 +66,20 @@ class MultiHeadAttentionRel(nn.Module):
         k = self.conv_k(x).view(b, self.n_heads, self.k_channels, t).transpose(2, 3)
         v = self.conv_v(x).view(b, self.n_heads, self.k_channels, t).transpose(2, 3)
 
-        scores = torch.matmul(q / math.sqrt(self.k_channels), k.transpose(-2, -1))  # [B, H, T, T]
-        rel_idx = self._rel_pos_indices(t, x.device)  # [T, T]
-        rel_k = self.emb_rel_k[0][rel_idx]  # [T, T, D]
-        rel_logits = torch.einsum("bhtd,tsd->bhts", q / math.sqrt(self.k_channels), rel_k)
+        q_scaled = q / math.sqrt(self.k_channels)
+        scores = torch.matmul(q_scaled, k.transpose(-2, -1))  # [B, H, T, T]
+
+        pos = torch.arange(t, device=x.device)
+        rel = pos.unsqueeze(0) - pos.unsqueeze(1)  # [T, T] = s - t
+        in_win = ((rel >= -self.window_size) & (rel <= self.window_size)).to(x.dtype).unsqueeze(-1)
+        rel_idx = torch.clamp(rel + self.window_size, 0, 2 * self.window_size)
+
+        rel_k = self.emb_rel_k[0][rel_idx] * in_win  # [T, T, D], zero outside [-window_size, +window_size]
+        rel_logits = torch.einsum("bhtd,tsd->bhts", q_scaled, rel_k)
         attn = F.softmax(scores + rel_logits, dim=-1)
 
         out = torch.matmul(attn, v)
-        rel_v = self.emb_rel_v[0][rel_idx]  # [T, T, D]
+        rel_v = self.emb_rel_v[0][rel_idx] * in_win  # [T, T, D]
         out = out + torch.einsum("bhts,tsd->bhtd", attn, rel_v)
         out = out.transpose(2, 3).contiguous().view(b, c, t)
         return self.conv_o(out)
@@ -116,10 +121,14 @@ class TextEncoder768(nn.Module):
         self.encoder = RelTransformerEncoder(hidden_c, filter_c, n_heads=2, n_layers=6)
         self.proj = nn.Conv1d(hidden_c, out_c * 2, 1)
 
-    def forward(self, phone: torch.Tensor, pitch: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        x = F.leaky_relu(self.emb_phone(phone) + self.emb_pitch(pitch), 0.1)
-        x = (x * math.sqrt(self.hidden_channels)).transpose(1, -1)
+    def forward(
+        self, phone: torch.Tensor, pitch: torch.Tensor, skip_head: int = 0
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        x = (self.emb_phone(phone) + self.emb_pitch(pitch)) * math.sqrt(self.hidden_channels)
+        x = F.leaky_relu(x, 0.1).transpose(1, -1)  # [B, H, T]
         x = self.encoder(x)
+        if skip_head > 0:
+            x = x[:, :, skip_head:]
         stats = self.proj(x)
         m, logs = torch.split(stats, self.out_channels, dim=1)
         return m, logs
@@ -163,6 +172,38 @@ class WN(nn.Module):
             remove_weight_norm(l)
 
 
+class PosteriorEncoder48k(nn.Module):
+    """Exact official VITS/RVC v2 PosteriorEncoder (`enc_q`, 16-layer WaveNet) for training-time acoustic latents."""
+
+    def __init__(self, spec_c: int = 1025, out_c: int = 192, hidden_c: int = 192, gin_c: int = 256) -> None:
+        super().__init__()
+        self.out_channels = out_c
+        self.pre = nn.Conv1d(spec_c, hidden_c, 1)
+        self.enc = WN(hidden_c, kernel_size=5, n_layers=16, gin_c=gin_c)
+        self.proj = nn.Conv1d(hidden_c, out_c * 2, 1)
+
+    def forward(self, spec: torch.Tensor, g: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        # spec: [B, 1025, T], g: [B, 256, 1]
+        h = self.pre(spec)
+        h = self.enc(h, g)
+        stats = self.proj(h)
+        m, logs = torch.split(stats, self.out_channels, dim=1)
+        z = m + torch.randn_like(m) * torch.exp(logs)
+        return z, m, logs
+
+    @classmethod
+    def from_rvc_checkpoint(cls, ckpt_path: Path) -> "PosteriorEncoder48k":
+        obj = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
+        raw_sd: Dict[str, torch.Tensor] = obj.get("weight") or obj.get("model") or obj
+        enc_q_sd = {k[len("enc_q.") :]: v for k, v in raw_sd.items() if k.startswith("enc_q.")}
+        if not enc_q_sd:
+            raise RuntimeError(f"Checkpoint {ckpt_path} does not contain enc_q.* posterior encoder weights")
+        spec_c = int(enc_q_sd["pre.weight"].shape[1])
+        model = cls(spec_c=spec_c)
+        model.load_state_dict(enc_q_sd, strict=True)
+        return model
+
+
 class ResidualCouplingLayer(nn.Module):
     def __init__(self, channels: int = 192, hidden_c: int = 192, gin_c: int = 256) -> None:
         super().__init__()
@@ -171,11 +212,15 @@ class ResidualCouplingLayer(nn.Module):
         self.enc = WN(hidden_c, kernel_size=5, n_layers=3, gin_c=gin_c)
         self.post = nn.Conv1d(hidden_c, self.half_channels, 1)
 
+    def forward_train(self, x: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
+        x0, x1 = torch.split(x, [self.half_channels, self.half_channels], dim=1)
+        m = self.post(self.enc(self.pre(x0), g))
+        x1 = x1 + m
+        return torch.cat([x0, x1], dim=1)
+
     def forward_reverse(self, x: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
         x0, x1 = torch.split(x, [self.half_channels, self.half_channels], dim=1)
-        h = self.pre(x0)
-        h = self.enc(h, g)
-        m = self.post(h)
+        m = self.post(self.enc(self.pre(x0), g))
         x1 = x1 - m
         return torch.cat([x0, x1], dim=1)
 
@@ -184,6 +229,9 @@ class ResidualCouplingLayer(nn.Module):
 
 
 class Flip(nn.Module):
+    def forward_train(self, x: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
+        return torch.flip(x, [1])
+
     def forward_reverse(self, x: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
         return torch.flip(x, [1])
 
@@ -195,6 +243,11 @@ class ResidualCouplingBlock(nn.Module):
         for _ in range(n_flows):
             self.flows.append(ResidualCouplingLayer(channels, hidden_c, gin_c))
             self.flows.append(Flip())
+
+    def forward_train(self, x: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
+        for flow in self.flows:
+            x = flow.forward_train(x, g)
+        return x
 
     def forward_reverse(self, x: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
         for flow in reversed(self.flows):
@@ -236,20 +289,31 @@ class ResBlock1(nn.Module):
 
 
 class SourceModuleHnNSF(nn.Module):
+    """Exact official RVC v2 `@yxlllc` drift-free SineGen + unvoiced Gaussian noise excitation."""
+
     def __init__(self, sampling_rate: int = 48000, harmonic_num: int = 0) -> None:
         super().__init__()
         self.sampling_rate = sampling_rate
         self.harmonic_num = harmonic_num
         self.l_linear = nn.Linear(harmonic_num + 1, 1)
 
-    def forward(self, f0_up: torch.Tensor) -> torch.Tensor:
-        # f0_up: [B, T48, 1] — official RVC v2 SineGen harmonic + unvoiced Gaussian noise excitation
-        uv = (f0_up > 10.0).to(f0_up.dtype)
-        rad_values = (f0_up / float(self.sampling_rate)) % 1.0
-        phase = torch.cumsum(rad_values, dim=1) * (2.0 * math.pi)
-        noise_amp = uv * 0.003 + (1.0 - uv) * (0.1 / 3.0)
-        noise = noise_amp * torch.randn_like(phase)
-        sine = torch.sin(phase) * 0.1 * uv + noise
+    def forward(self, f0_frames: torch.Tensor, upp: int = 480) -> torch.Tensor:
+        # f0_frames: [B, F] in Hz -> returns [B, F * upp, 1]
+        with torch.no_grad():
+            f0 = f0_frames.unsqueeze(-1)  # [B, F, 1]
+            steps = torch.arange(1, upp + 1, device=f0.device, dtype=f0.dtype)
+            rad = (f0 / float(self.sampling_rate)) * steps  # [B, F, upp]
+            rad2 = torch.fmod(rad[..., -1:] + 0.5, 1.0) - 0.5
+            rad_acc = torch.fmod(torch.cumsum(rad2, dim=1), 1.0)
+            rad = rad + F.pad(rad_acc, (0, 0, 1, 0))[:, :-1, :]
+            rad = rad.reshape(f0.shape[0], -1, 1)  # [B, F * upp, 1]
+
+            uv_frame = (f0 > 10.0).to(f0.dtype).transpose(1, 2)  # [B, 1, F]
+            uv = F.interpolate(uv_frame, scale_factor=float(upp), mode="nearest").transpose(1, 2)  # [B, F * upp, 1]
+
+            noise_amp = uv * 0.003 + (1.0 - uv) * (0.1 / 3.0)
+            noise = noise_amp * torch.randn_like(rad)
+            sine = torch.sin(2.0 * math.pi * rad) * 0.1 * uv + noise
         return torch.tanh(self.l_linear(sine))
 
 
@@ -292,8 +356,7 @@ class GeneratorNSF48k(nn.Module):
 
     def forward(self, x: torch.Tensor, f0: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
         # x: [B, 192, F], f0: [B, F], g: [B, 256, 1]
-        f0_up = F.interpolate(f0.unsqueeze(1), scale_factor=float(self.upp), mode="nearest").transpose(1, 2)
-        har_source = self.m_source(f0_up).transpose(1, 2)  # [B, 1, F*480]
+        har_source = self.m_source(f0, self.upp).transpose(1, 2)  # [B, 1, F*480]
 
         x = self.conv_pre(x) + self.cond(g)
         for i in range(self.num_upsamples):
@@ -319,14 +382,15 @@ class GeneratorNSF48k(nn.Module):
 class RvcV2Synthesizer48k(nn.Module):
     """Exact RVC v2 48 kHz Synthesizer wrapped for VoiceBridge fixed-shape ONNX/TensorRT export.
 
-    Supports BOTH single speaker_id AND L2-norm-preserving multi-speaker manifold blending
-    (`speaker_weights`) to synthesize personalized natural voice timbres directly on the
-    256-dim speaker embedding hypersphere without extra runtime latency.
+    Supports official `skip_head` (`dec_frames > 0`): `enc_p` runs across ALL frontend frames
+    (e.g. 64 frames = 640 ms), `flow` keeps 24 frames of left margin, and `dec` synthesizes only
+    the trailing `dec_frames` (e.g. 32 frames = 320 ms) for maximum clarity + real-time speed.
     """
 
-    def __init__(self, spk_embed_dim: int = 109, default_sid: int = 0) -> None:
+    def __init__(self, spk_embed_dim: int = 109, default_sid: int = 0, dec_frames: int = 0) -> None:
         super().__init__()
         self.default_sid = default_sid
+        self.dec_frames = dec_frames
         self.enc_p = TextEncoder768(192, 192, 768)
         self.flow = ResidualCouplingBlock(192, 192, 4, 256)
         self.dec = GeneratorNSF48k(192, 256)
@@ -392,17 +456,31 @@ class RvcV2Synthesizer48k(nn.Module):
         f0_hz: torch.Tensor,
         formant_shift: torch.Tensor,
     ) -> torch.Tensor:
-        # feats: [1, F, 768], f0_hz: [1, F], formant_shift: [1] -> audio_48k: [1, F * 480]
-        # Keep formant_shift input bound in the ONNX ABI without desynchronizing enc_p pitch_coarse from dec f0_hz.
+        # feats: [1, F, 768], f0_hz: [1, F], formant_shift: [1] -> audio_48k: [1, out_F * 480]
         f0_synced = f0_hz + (formant_shift.sum() * 0.0)
         pitch_coarse = self._f0_hz_to_coarse_pitch(f0_synced)
-        m_p, logs_p = self.enc_p(feats, pitch_coarse)
-        z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * 0.66666
+
         if self.use_custom_g:
             g = self.custom_g
         else:
             sid = torch.tensor([self.default_sid], device=feats.device, dtype=torch.long)
             g = self.emb_g(sid).unsqueeze(-1)  # [1, 256, 1]
+
+        total_f = int(feats.shape[1])
+        if self.dec_frames > 0 and total_f > self.dec_frames:
+            # Official RVC v2 skip_head: run enc_p over ALL frontend frames, keep 24-frame flow margin, slice dec!
+            head = total_f - self.dec_frames
+            flow_head = max(head - 24, 0)
+            dec_head = head - flow_head
+            m_p, logs_p = self.enc_p(feats, pitch_coarse, skip_head=flow_head)
+            z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * 0.66666
+            z = self.flow.forward_reverse(z_p, g)
+            z = z[:, :, dec_head : dec_head + self.dec_frames]
+            f0_dec = f0_synced[:, head : head + self.dec_frames]
+            return self.dec(z, f0_dec, g)
+
+        m_p, logs_p = self.enc_p(feats, pitch_coarse, skip_head=0)
+        z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * 0.66666
         z = self.flow.forward_reverse(z_p, g)
         return self.dec(z, f0_synced, g)
 
@@ -416,13 +494,14 @@ class RvcV2Synthesizer48k(nn.Module):
         ckpt_path: Path,
         speaker_id: int = 0,
         speaker_weights: Dict[int, float] | None = None,
+        dec_frames: int = 0,
     ) -> "RvcV2Synthesizer48k":
         obj = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
         raw_sd: Dict[str, torch.Tensor] = obj.get("weight") or obj.get("model") or obj
         spk_dim = int(raw_sd["emb_g.weight"].shape[0])
         if speaker_id < 0 or speaker_id >= spk_dim:
             raise ValueError(f"speaker_id={speaker_id} out of range [0, {spk_dim - 1}]")
-        model = cls(spk_embed_dim=spk_dim, default_sid=speaker_id)
+        model = cls(spk_embed_dim=spk_dim, default_sid=speaker_id, dec_frames=dec_frames)
 
         # Filter out training-only posterior encoder `enc_q.*`
         filtered = {k: v for k, v in raw_sd.items() if not k.startswith("enc_q.")}

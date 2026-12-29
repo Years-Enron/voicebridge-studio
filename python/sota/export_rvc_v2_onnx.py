@@ -6,10 +6,10 @@ Works with BOTH:
   - Official pretrained 109-speaker `models/sota_bases/pretrained_v2/f0G48k.pth` (choose --speaker-id 0..108)
   - ANY community or fine-tuned RVC v2 48 kHz `.pth` voice model (--rvc-pth <your_voice.pth>)
 
-Output files (exact C++20 contract — 640 ms frontend context + 320 ms sliced vocoder):
+Output files (exact C++20 contract — official skip_head: full 640 ms enc_p + 560 ms flow + 320 ms dec):
   - content_encoder.onnx : audio_16k [1, 10240] -> feats [1, 64, 768]
   - rmvpe.onnx           : audio_16k [1, 10240] -> f0_hz [1, 64]
-  - vocoder_48k.onnx     : feats [1, 32, 768], f0_hz [1, 32], formant_shift [1] -> audio_48k [1, 15360]
+  - vocoder_48k.onnx     : feats [1, 64, 768], f0_hz [1, 64], formant_shift [1] -> audio_48k [1, 15360]
 """
 
 from __future__ import annotations
@@ -62,8 +62,8 @@ def main() -> int:
     vocoder_onnx = args.out_dir / "vocoder_48k.onnx"
 
     dummy_16k = torch.randn(1, WINDOW_16K, dtype=torch.float32)
-    dummy_feats = torch.randn(1, VOCODER_FRAMES_100HZ, 768, dtype=torch.float32)
-    dummy_f0 = torch.full((1, VOCODER_FRAMES_100HZ), 220.0, dtype=torch.float32)
+    dummy_feats = torch.randn(1, FRONTEND_FRAMES_100HZ, 768, dtype=torch.float32)
+    dummy_f0 = torch.full((1, FRONTEND_FRAMES_100HZ), 220.0, dtype=torch.float32)
     dummy_formant = torch.tensor([0.0], dtype=torch.float32)
 
     with torch.no_grad():
@@ -107,7 +107,10 @@ def main() -> int:
         else:
             print(f"[LOAD] RVC v2 48k Synthesizer from {args.rvc_pth} (speaker_id={args.speaker_id})...", flush=True)
         synth = RvcV2Synthesizer48k.from_rvc_checkpoint(
-            args.rvc_pth, speaker_id=args.speaker_id, speaker_weights=speaker_weights
+            args.rvc_pth,
+            speaker_id=args.speaker_id,
+            speaker_weights=speaker_weights,
+            dec_frames=VOCODER_FRAMES_100HZ,
         )
         alignment_mode = None
         if args.alignment_pt is not None and args.alignment_pt.exists():
@@ -160,11 +163,11 @@ def main() -> int:
         st["sample_rate"] = 48000
         st["io_frame_samples"] = 480
         st["lookahead_samples"] = 3840
-        st["sola_overlap_samples"] = 480
+        st["sola_overlap_samples"] = 960
         st["sola_search_samples"] = 480
         if sys.platform == "darwin":
-            st["hop_samples"] = 6720
-            st["context_samples"] = 20160
+            st["hop_samples"] = 7680
+            st["context_samples"] = 19200
         else:
             st["hop_samples"] = 1920
             st["context_samples"] = 24960

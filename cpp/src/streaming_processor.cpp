@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 
 namespace avb {
@@ -155,10 +156,37 @@ bool StreamingVoiceProcessor::ProcessHop(
         return false;
     }
 
+    // Official RVC change_rms envelope blending (rms_mix_rate=0.25): smoothly matches
+    // converted speech dynamics to the time-aligned clean input segment so breaths &
+    // quiet endings sound human instead of flatly compressed.
+    const size_t lookahead = cfg_.streaming.lookahead_samples;
+    const size_t aligned_off =
+        (window_48k_.size() >= lookahead + hop48) ? (window_48k_.size() - lookahead - hop48) : 0;
+    double in_sq = 0.0;
+    double wet_sq = 0.0;
+    for (size_t i = 0; i < hop48; ++i) {
+        const double a = static_cast<double>(window_48k_[aligned_off + i]);
+        const double b = static_cast<double>(wet_hop_48k_[i]);
+        in_sq += a * a;
+        wet_sq += b * b;
+    }
+    const float in_rms = static_cast<float>(std::sqrt(in_sq / static_cast<double>(hop48)));
+    const float wet_rms = static_cast<float>(std::sqrt(wet_sq / static_cast<double>(hop48)));
+    float target_rms_gain = 1.0f;
+    if (wet_rms > 1e-4f && in_rms > 1e-5f) {
+        constexpr float kRmsMixRate = 0.25f;
+        target_rms_gain = std::clamp(
+            std::pow(in_rms / wet_rms, 1.0f - kRmsMixRate), 0.15f, 2.5f);
+    }
+    const float start_rms_gain = prev_rms_gain_;
+    prev_rms_gain_ = target_rms_gain;
+    const float inv_hop = 1.0f / static_cast<float>(std::max<size_t>(hop48, 1));
+
     const float wet = std::clamp(cfg_.tuning.dry_wet_mix, 0.0f, 1.0f);
     const float dry = 1.0f - wet;
     for (size_t i = 0; i < hop48; ++i) {
-        out_hop_48k[i] = (wet * wet_hop_48k_[i] + dry * in_hop_48k[i]) * vad_gain;
+        const float env_g = start_rms_gain + (target_rms_gain - start_rms_gain) * (static_cast<float>(i) * inv_hop);
+        out_hop_48k[i] = (wet * wet_hop_48k_[i] * env_g + dry * in_hop_48k[i]) * vad_gain;
     }
 
     ApplyOutputGainAndLimiter(
@@ -187,6 +215,7 @@ void StreamingVoiceProcessor::Reset() noexcept {
     hpf_.Reset();
     denoiser_.Reset();
     was_silent_ = true;
+    prev_rms_gain_ = 1.0f;
     if (engine_) {
         engine_->Reset();
     }
