@@ -346,7 +346,7 @@ const TAURI_MOCK_SCRIPT = `
         switch (cmd) {
           case 'get_status':
             return {
-              ok: true, os: 'macos', arch: 'aarch64', host_exists: true,
+              ok: true, app_version: '2.0.3', os: 'macos', arch: 'aarch64', host_exists: true,
               config: st.config,
               telemetry: { running: st.running, bypass: st.bypass, in_dbfs: -120, out_dbfs: -120, avg_hop_ms: 0, rtf: 0, vad_active: false, last_error: '' }
             };
@@ -492,6 +492,13 @@ const TAURI_MOCK_SCRIPT = `
               ]
             };
           case 'open_os_audio_settings':
+            return { ok: true };
+          case 'setup_virtual_mic':
+            return { ok: true, already_installed: true, message: 'BlackHole 2ch ready' };
+          case 'check_for_update':
+            if (st.updateOverride) return st.updateOverride;
+            return { ok: true, available: false, offline: false, current_version: '2.0.3' };
+          case 'install_update':
             return { ok: true };
           default:
             return { ok: false, error: 'Unknown mocked cmd: ' + cmd };
@@ -1305,6 +1312,51 @@ async function main() {
       defM.pages['page-studio'].canvasRetinaMatch ? 'PASS' : 'FAIL',
       'P2',
       `default_1180x820 canvasRetinaMatch=${defM.pages['page-studio'].canvasRetinaMatch}`
+    );
+
+    // ---- UPD-01: Signed Auto-Updater UI Banner, Trilingual Sync, Progress & Dismiss ----
+    const upd01 = await cdp.evalJs(`(async () => {
+      window.__TEST_STATE__.updateOverride = {
+        ok: true,
+        available: true,
+        offline: false,
+        current_version: '2.0.3',
+        version: '2.0.4',
+        notes: 'Signed Ed25519 in-app auto-updater & 5-vendor GPU optimizations',
+        pub_date: '2026-12-29T00:00:00Z'
+      };
+      await window.checkForUpdate(true);
+      const banner = document.getElementById('updateBanner');
+      const visibleAfterCheck = getComputedStyle(banner).display !== 'none';
+      const zhTitle = document.getElementById('updateBannerTitle').textContent;
+      const btnHasClass = document.getElementById('checkUpdateBtn').classList.contains('has-update');
+      window.setLanguage('en');
+      const enTitle = document.getElementById('updateBannerTitle').textContent;
+      window.setLanguage('ru');
+      const ruTitle = document.getElementById('updateBannerTitle').textContent;
+      window.setLanguage('zh');
+      window.__TEST_STATE__.emit('update-progress', { phase: 'downloading', version: '2.0.4', downloaded: 5242880, total: 10485760, percent: 50 });
+      const progWidth = document.getElementById('updateProgressFill').style.width;
+      window.dismissUpdateBanner();
+      const hiddenAfterDismiss = getComputedStyle(banner).display === 'none';
+      window.__TEST_STATE__.updateOverride = null;
+      return { visibleAfterCheck, btnHasClass, zhTitle, enTitle, ruTitle, progWidth, hiddenAfterDismiss };
+    })()`);
+    const updOk =
+      upd01.visibleAfterCheck &&
+      upd01.btnHasClass &&
+      upd01.zhTitle.includes('2.0.4') &&
+      upd01.enTitle.includes('2.0.4') &&
+      upd01.ruTitle.includes('2.0.4') &&
+      upd01.progWidth === '50%' &&
+      upd01.hiddenAfterDismiss;
+    record(
+      'UPD-01',
+      'Functional',
+      '应用内签名自动更新横幅、三语同步、进度条与收起交互',
+      updOk ? 'PASS' : 'FAIL',
+      'P1',
+      `visible=${upd01.visibleAfterCheck}, hasUpdate=${upd01.btnHasClass}, prog=${upd01.progWidth}, dismiss=${upd01.hiddenAfterDismiss}`
     );
 
     record(

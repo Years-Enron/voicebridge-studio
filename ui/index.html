@@ -79,6 +79,11 @@
       </div>
       <div id="liveError" class="dock-error"></div>
     </div>
+
+    <div class="sidebar-foot">
+      <span id="appVersionTag" class="version-tag">v2.0.3</span>
+      <button type="button" id="checkUpdateBtn" class="btn-update-check" data-i18n="upd_check_btn" onclick="checkForUpdate(true)">检查更新</button>
+    </div>
   </aside>
 
   <!-- MAIN WORKSPACE -->
@@ -93,6 +98,24 @@
         </div>
       </div>
       <div class="pf-list" id="preflightList"></div>
+    </div>
+
+    <!-- SIGNED AUTO-UPDATE BANNER (HIDDEN UNTIL NEW VERSION DETECTED) -->
+    <div id="updateBanner" class="update-banner" role="region" aria-label="Application Update">
+      <div class="upd-row">
+        <div class="upd-info">
+          <strong id="updateBannerTitle"></strong>
+          <span id="updateBannerNotes" class="upd-notes"></span>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="updateInstallBtn" class="btn-primary" data-i18n="upd_install_btn" onclick="installAppUpdate()">立即更新并重启</button>
+          <button type="button" id="updateLaterBtn" class="btn-sec" data-i18n="upd_later_btn" onclick="dismissUpdateBanner()">稍后</button>
+        </div>
+      </div>
+      <div id="updateProgressWrap" class="upd-progress-wrap" style="display:none;">
+        <div class="upd-progress-track"><div id="updateProgressFill" class="upd-progress-fill"></div></div>
+        <span id="updateProgressText" class="upd-progress-text"></span>
+      </div>
     </div>
 
     <!-- PAGE 1: VOICE STUDIO -->

@@ -23,4 +23,14 @@ if [[ ! -x "${ROOT_DIR}/node_modules/.bin/tauri" ]]; then
 fi
 
 npx tauri build "$@"
+
+if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+  APP_VERSION="$(node -p "require('${ROOT_DIR}/src-tauri/tauri.conf.json').version")"
+  for img in "${ROOT_DIR}"/src-tauri/target/release/bundle/appimage/*.AppImage; do
+    [ -f "${img}" ] || continue
+    echo "[APP-LINUX] Ed25519-signing AppImage updater binary ($(basename "${img}"), v${APP_VERSION})..."
+    npx --no-install tauri signer sign --app-version "${APP_VERSION}" "${img}"
+  done
+fi
+
 echo "[APP-LINUX] Build complete! Check src-tauri/target/release/bundle/{appimage,deb}."

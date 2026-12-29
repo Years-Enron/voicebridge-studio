@@ -120,6 +120,66 @@
   cursor: pointer;
 }
 
+/* SIGNED AUTO-UPDATE BANNER */
+.update-banner {
+  display: none;
+  max-width: 1060px;
+  margin: 0 auto 12px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(16, 26, 38, 0.96), rgba(18, 26, 20, 0.96));
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  color: var(--text);
+}
+.upd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.upd-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.upd-info strong {
+  font-size: 13px;
+  color: #e0f2fe;
+}
+.upd-notes {
+  font-size: 12px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upd-progress-wrap {
+  margin-top: 10px;
+}
+.upd-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin-bottom: 5px;
+}
+.upd-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #84cc16, #38bdf8, #a855f7);
+  transition: width 120ms linear;
+}
+.upd-progress-text {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
 /* HERO VISUALIZER & CARDS */
 .hero-panel {
   background: linear-gradient(145deg, rgba(25, 32, 46, 0.92), rgba(16, 20, 29, 0.95));

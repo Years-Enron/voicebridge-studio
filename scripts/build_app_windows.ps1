@@ -36,6 +36,16 @@ try {
     }
     Write-Host "[APP-WIN] Building native Windows NSIS (.exe) and MSI installers with Tauri v2..."
     & npx tauri build --config src-tauri\tauri.windows.conf.json
+
+    if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+        $AppVersion = (Get-Content (Join-Path $RootDir "src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json).version
+        $NsisFiles = Get-ChildItem -Path (Join-Path $RootDir "src-tauri\target\release\bundle\nsis\*.exe") -ErrorAction SilentlyContinue
+        foreach ($File in $NsisFiles) {
+            Write-Host "[APP-WIN] Ed25519-signing NSIS updater binary ($($File.Name), v$AppVersion)..."
+            & npx --no-install tauri signer sign --app-version $AppVersion $File.FullName
+            if ($LASTEXITCODE -ne 0) { throw "tauri signer sign failed for $($File.FullName)" }
+        }
+    }
 } finally {
     Pop-Location
 }

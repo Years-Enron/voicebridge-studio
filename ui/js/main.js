@@ -37,6 +37,14 @@ import {
   stopJob,
 } from './train.js';
 import {
+  checkForUpdate,
+  dismissUpdateBanner,
+  handleUpdateProgress,
+  installAppUpdate,
+  renderUpdateBanner,
+  setAppVersionLabel,
+} from './updater.js';
+import {
   analyzeVoiceSource,
   loadPhoneticPrompts,
   playDnaSourceAudio,
@@ -87,6 +95,9 @@ Object.assign(window, {
   togglePreflightPanel,
   collapsePreflightPanel,
   setupVirtualMic,
+  checkForUpdate,
+  installAppUpdate,
+  dismissUpdateBanner,
   setLanguage,
   getLang,
 });
@@ -99,6 +110,7 @@ window.__ON_LANG_CHANGE__ = () => {
   }
   if (appState.preflightReport) renderPreflight(appState.preflightReport);
   if (appState.dnaState.profile) renderVoiceDna();
+  renderUpdateBanner();
   updateTelemetryUI({ running: appState.isRunning, bypass: appState.isBypass });
   const recBtn = document.getElementById('dnaRecordBtn');
   if (recBtn && !recBtn.disabled) {
@@ -116,6 +128,9 @@ async function bootstrap() {
   window.addEventListener('resize', drawWaveform);
 
   const st = await safeInvoke('get_status');
+  if (st.app_version) {
+    setAppVersionLabel(st.app_version);
+  }
   if (st.os) {
     const badge = document.getElementById('platformBadge');
     badge.removeAttribute('data-i18n');
@@ -174,6 +189,8 @@ async function bootstrap() {
   updateTelemetryUI(st.telemetry || {});
   drawWaveform();
   await listenEvent('telemetry', (event) => updateTelemetryUI(event.payload));
+  await listenEvent('update-progress', (event) => handleUpdateProgress(event.payload));
+  setTimeout(() => { checkForUpdate(false); }, 3000);
 }
 
 bootstrap().catch((err) => showLiveError(String(err)));

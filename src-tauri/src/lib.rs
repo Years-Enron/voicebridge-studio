@@ -3,7 +3,7 @@ mod paths;
 mod state;
 mod wav_utils;
 
-use crate::commands::{audio, audition, preflight, system, training, voice_dna};
+use crate::commands::{audio, audition, preflight, system, training, updater, voice_dna};
 use crate::state::{stop_engine_internal, stop_job_internal, AppState};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -15,6 +15,7 @@ pub fn run() {
     let exit_state = app_state.clone();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(app_state)
         .setup(|app| {
             let show_i = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
@@ -88,6 +89,8 @@ pub fn run() {
             preflight::open_os_audio_settings,
             preflight::setup_virtual_mic,
             system::pick_path,
+            updater::check_for_update,
+            updater::install_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while building VoiceBridge Studio Tauri application");

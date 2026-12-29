@@ -48,6 +48,17 @@ cp -R "${APP_BUNDLE}" "${STAGE_DIR}/VoiceBridgeStudio.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 hdiutil create -volname "VoiceBridgeStudio" -srcfolder "${STAGE_DIR}" -ov -format UDZO "${DMG_PATH}" >/dev/null
 
+# Optional Ed25519 signed updater bundle (runs AFTER deep codesign so self-updated .app stays validly signed)
+UPDATER_TAR="${ROOT_DIR}/src-tauri/target/release/bundle/macos/VoiceBridgeStudio_${APP_VERSION}_${TRIPLE%%-*}.app.tar.gz"
+if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+  echo "[APP-MAC] Packaging & Ed25519-signing Tauri v2 updater tarball (v${APP_VERSION})..."
+  COPYFILE_DISABLE=1 tar -czf "${UPDATER_TAR}" -C "$(dirname "${APP_BUNDLE}")" "$(basename "${APP_BUNDLE}")"
+  npx --no-install tauri signer sign --app-version "${APP_VERSION}" "${UPDATER_TAR}"
+fi
+
 echo "[APP-MAC] Build complete! Artifacts:"
 du -sh "${APP_BUNDLE}"
 ls -lh "${DMG_PATH}"
+if [[ -f "${UPDATER_TAR}.sig" ]]; then
+  ls -lh "${UPDATER_TAR}" "${UPDATER_TAR}.sig"
+fi

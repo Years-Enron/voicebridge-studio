@@ -28,6 +28,7 @@ pub fn get_status(app: AppHandle, state: State<'_, AppState>) -> Result<Value, S
 
     Ok(json!({
         "ok": true,
+        "app_version": env!("CARGO_PKG_VERSION"),
         "schema_version": PROFILE_SCHEMA_VERSION,
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
